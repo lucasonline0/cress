@@ -10,7 +10,14 @@ export const pages = {
 } as const;
 export type View = keyof typeof pages;
 
-const iconPaths: Record<View | 'sidebar' | 'folder', string> = {
+const iconPaths: Record<View | 'sidebar' | 'folder' | 'search' | 'gear' | 'general' | 'appearance' | 'shortcuts' | 'data' | 'about', string> = {
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm5-2 5 5',
+  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-2-4-2 1-2-1V5H9v2L7 8 5 7l-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h6v-2l2-1 2 1 2-4-2-1z',
+  general: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-6 16-6 16 0',
+  appearance: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18v18',
+  shortcuts: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8',
+  data: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+  about: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm0-10v6m0-10h.01',
   overview: 'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
   routes: 'M6 5h15M6 12h15M6 19h15M3 5h.01M3 12h.01M3 19h.01',
   changes: 'M6 17V7a2 2 0 1 0 0-4 2 2 0 0 0 0 4m0 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4m0-2c0-5 12-1 12-8m0 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
@@ -58,7 +65,7 @@ export function Limits({ items }: { items: string[] }) {
   </details>;
 }
 
-export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Modal({ title, close, children, className = '' }: { title: string; close: () => void; children: ReactNode; className?: string }) {
   const ref = React.useRef<HTMLDialogElement>(null);
   const label = React.useId();
   React.useEffect(() => {
@@ -66,7 +73,7 @@ export function Modal({ title, close, children }: { title: string; close: () => 
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
-  return <dialog ref={ref} className="dialog" aria-labelledby={label} onCancel={event => { event.preventDefault(); close(); }}>
+  return <dialog ref={ref} className={`dialog ${className}`} aria-labelledby={label} onCancel={event => { event.preventDefault(); close(); }}>
     <h2 id={label}>{title}</h2>{children}
   </dialog>;
 }

@@ -44,11 +44,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .sidebar nav button[aria-current] { background: var(--selection); color: var(--text); font-weight: 650; }
 .rail .brand b, .rail nav span { display: none; }
 main { flex: 1; min-width: 0; overflow: auto; background: var(--bg); }
-.topbar { position: sticky; top: 0; z-index: 5; min-height: 57px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px var(--gutter); border-bottom: 1px solid var(--border); background: var(--bg); }
-.topbar-title, .topbar-actions, .toolbar { display: flex; align-items: center; gap: 10px; }
-.topbar-title { min-width: 0; font-weight: 600; }
-.topbar-actions { flex-shrink: 0; }
-.toolbar { flex-wrap: wrap; }
+.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .project-button, .icon-button { display: inline-flex; align-items: center; gap: 7px; padding: 7px; background: transparent; border-color: transparent; }
 .project-button { min-width: 0; }
 .project-button svg { flex-shrink: 0; }
@@ -163,32 +159,7 @@ input::placeholder { color: var(--muted); }
 }
 @media (max-width: 560px) {
   .app { position: relative; }
-  .sidebar:not(.rail) { position: absolute; inset: 57px auto 0 0; z-index: 6; }
-  .topbar-title { flex-wrap: wrap; gap: 4px; }
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #151617;
-    --surface: #1e2021;
-    --sidebar: #191b1c;
-    --text: #f1f1ef;
-    --muted: #a2a7a3;
-    --control: #808780;
-    --update: #e0ad3e;
-    --update-hover: #f1c75d;
-    --danger: #f1aba6;
-    --attention: #efc38c;
-    --positive: #a0d2ad;
-    --muted-strong: #bfc2be;
-    --border: #343638;
-    --hover: #292c2d;
-    --selection: #303333;
-    --strong: #eeefed;
-    --inverse: #181a1a;
-    --focus: #c1c4bf;
-  }
-  .brand img, .welcome img { filter: invert(1); }
+  .sidebar:not(.rail) { position: absolute; inset: 0 auto 0 0; z-index: 6; }
 }
 @media (prefers-reduced-motion: reduce) {
   .update-indeterminate .update-arc { animation: none; }

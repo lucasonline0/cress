@@ -4,6 +4,11 @@ import type { ProjectAnalysis, ProjectRoute } from '../../src/multiframework/pro
 import type { PolicyResult } from '../../src/multiframework/policies';
 import type { ProjectDiff } from '../../src/multiframework/project-diff';
 import './style.css';
+import './theme.css';
+import { Onboarding } from './Onboarding';
+import { Settings } from './Settings';
+import { Palette, type Command } from './Palette';
+import { applyPreferences, loadPreferences, type Preferences } from './preferences';
 import { Icon, Modal, PageHeader, pages, type View } from './UI';
 import { Explorer, emptyFilters, type RouteFilters } from './Explorer';
 import { Studio } from './Studio';
@@ -21,6 +26,9 @@ declare global {
   interface Window {
     cress: {
       openProject(): Promise<string | null>;
+      recentProjects(): Promise<string[]>;
+      openRecent(path: string): Promise<string>;
+      clearRecent(): Promise<void>;
       scan(path: string): Promise<ProjectAnalysis>;
       gitRefs(): Promise<string[]>;
       compare(base: string): Promise<{ diff: ProjectDiff; policies: PolicyResult[] }>;
@@ -41,6 +49,7 @@ declare global {
 }
 
 function message(error: unknown) { return error instanceof Error ? error.message : String(error); }
+function folderName(path: string) { return path.split(/[\\/]/).filter(Boolean).pop() ?? path; }
 
 function App() {
   const [project, setProject] = useState('');
@@ -105,7 +114,20 @@ function App() {
   const [matrixDirty, setMatrixDirty] = useState(false);
   const [matrixSaving, setMatrixSaving] = useState(false);
   const [matrixFailed, setMatrixFailed] = useState(false);
-  const [switchConfirm, setSwitchConfirm] = useState(false);
+  const [switchConfirm, setSwitchConfirm] = useState<{ recent?: string }>();
+  const [preferences, setPreferences] = useState(loadPreferences);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
+  const change = (changes: Partial<Preferences>) => setPreferences(current => ({ ...current, ...changes }));
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => applyPreferences(preferences, media.matches);
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [preferences]);
+  useEffect(() => { void window.cress.recentProjects().then(setRecent).catch(() => {}); }, [project]);
   useEffect(() => {
     if (!result || scanning || view !== 'matrix' || matrix || matrixFailed) return;
     let active = true;
@@ -164,11 +186,11 @@ function App() {
     finally { setScanning(false); }
   }
 
-  async function open() {
+  async function open(recentPath?: string) {
     setOpening(true);
     setError('');
     try {
-      const path = await window.cress.openProject();
+      const path = recentPath ? await window.cress.openRecent(recentPath) : await window.cress.openProject();
       if (!path) return;
       setMatrix(undefined);
       setMatrixDirty(false);
@@ -208,43 +230,74 @@ function App() {
   }
   const rail = compact !== collapsed;
   const busy = opening || scanning || comparing || matrixSaving;
+  function requestOpen(recentPath?: string) {
+    if (busy) return;
+    if (matrixDirty) setSwitchConfirm({ recent: recentPath });
+    else void open(recentPath);
+  }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || !preferences.onboarded) return;
+      const action = { k: () => setPaletteOpen(true), ',': () => setSettingsOpen(true), o: () => requestOpen(),
+        r: () => { if (project && !busy) void scan(project); } }[event.key.toLowerCase()];
+      if (!action) return;
+      event.preventDefault();
+      if (!document.querySelector('dialog[open]')) action();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  const commands: Command[] = [
+    ...(result ? (Object.keys(pages) as View[]).map(page => ({ label: pages[page], kind: 'Page', run: () => navigate(page) })) : []),
+    { label: 'Open project', kind: 'Action', run: () => requestOpen() },
+    ...(project ? [{ label: 'Rescan project', kind: 'Action', run: () => void scan(project) }] : []),
+    { label: 'Open settings', kind: 'Action', run: () => setSettingsOpen(true) },
+    ...(result && !busy ? result.routes.map(route => ({ label: `${route.method} ${route.path ?? 'Unresolved path'}`, kind: 'Route', run: () => inspectRoute(route) })) : []),
+  ];
+  const updateIndicator = <UpdateIndicator info={updateInfo} progress={updateProgress} working={updateWorking} onClick={() => void handleUpdate()}/>;
+  if (!preferences.onboarded) return <Onboarding preferences={preferences} change={change}/>;
   return <div className="app">
-    {project && <aside className={rail ? 'sidebar rail' : 'sidebar'}>
+    <aside className={rail ? 'sidebar rail' : 'sidebar'}>
       <div className="brand"><img src="./cress-black.png" alt=""/><b>cress.</b></div>
+      <button className="side-button" aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!rail}
+        title={rail ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}><Icon name="sidebar"/><span>Collapse</span></button>
+      {project && <button className="side-button project-button" title={`Switch project · ${project}`} aria-label="Switch project" disabled={busy}
+        onClick={() => requestOpen()}><Icon name="folder"/><span>{folderName(project)}</span></button>}
+      <button className="side-button search-button" aria-label="Search" title="Search (Ctrl K)" onClick={() => setPaletteOpen(true)}>
+        <Icon name="search"/><span>Search</span><kbd>Ctrl K</kbd></button>
       {result && <nav id="workspace-nav" aria-label="Workspace">
+        <i className="nav-indicator" data-index={Object.keys(pages).indexOf(view)} aria-hidden="true"/>
         {(Object.keys(pages) as View[]).map(page => <button key={page} title={pages[page]} aria-label={pages[page]}
           disabled={busy} aria-current={view === page ? 'page' : undefined} onClick={() => navigate(page)}>
           <Icon name={page}/><span>{pages[page]}</span>
         </button>)}
       </nav>}
-    </aside>}
-    <main>
-      <div className="topbar">
-        <div className="topbar-title">
-          {project && <button className="icon-button" aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!rail} aria-controls={result ? 'workspace-nav' : undefined}
-            title={rail ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}><Icon name="sidebar"/></button>}
-          {project ? <><button className="project-button" title={`Switch project · ${project}`} aria-label="Switch project" disabled={busy}
-            onClick={() => matrixDirty ? setSwitchConfirm(true) : void open()}><Icon name="folder"/><span>{project.split(/[\\/]/).filter(Boolean).pop() ?? project}</span></button>
-            <span aria-hidden="true" className="breadcrumb-divider">/</span><span>{pages[view]}</span></> : <span>Welcome</span>}
-        </div>
-        <div className="topbar-actions">
-          {project && <button onClick={() => void scan(project)} disabled={busy}>Rescan</button>}
-          <UpdateIndicator info={updateInfo} progress={updateProgress} working={updateWorking} onClick={() => void handleUpdate()}/>
-        </div>
+      <div className="side-footer">
+        {updateIndicator}
+        <div className="user"><span className="avatar" aria-hidden="true">{(preferences.name.trim()[0] ?? '?').toUpperCase()}</span>
+          <span className="user-name">{preferences.name.trim() || 'Your name'}</span>
+          <button className="icon-button" aria-label="Settings" title="Settings (Ctrl ,)" onClick={() => setSettingsOpen(true)}><Icon name="gear"/></button></div>
       </div>
+    </aside>
+    <main>
       <div className="main-content" ref={contentRef}>
         {!project && <div className="welcome"><img src="./cress-black.png" alt=""/>
           <h1>Explore authorization in your code</h1>
           <p>Open a project folder to inspect routes and access declarations on this device.</p>
           <div className="actions"><button className="primary" disabled={opening} onClick={() => void open()}>Open project</button></div>
+          {recent.length > 0 && <section className="recent" aria-label="Recent projects"><h2>Recent projects</h2>
+            {recent.map((path, index) => <button key={path} className={`recent-project stagger-${index}`} disabled={busy} onClick={() => requestOpen(path)}>
+              <Icon name="folder"/><span><strong>{folderName(path)}</strong><small>{path}</small></span></button>)}
+          </section>}
         </div>}
         {project && !result && !scanning && error && <button className="primary" onClick={() => void scan(project)}>Retry scan</button>}
-        {scanning && <p className="feedback" role="status">Scanning project…</p>}
+        {scanning && <div className="scanning" role="status"><img src="./cress-black.png" alt=""/><span>Scanning project…</span><i aria-hidden="true"/></div>}
         {error && <p role="alert" className="feedback error">{error}</p>}
         {notice && <p role="status" className="feedback success">{notice}</p>}
         {result && <div inert={scanning}>
-          <PageHeader view={view}/>
-          {view === 'overview' && <Overview key={scanVersion} analysis={result} navigate={navigate} exportScan={() => void save('scan')}/>}
+          <PageHeader view={view} actions={<button onClick={() => void scan(project)} disabled={busy}>Rescan</button>}/>
+          <div className="view" key={view}>
+          {view === 'overview' && <Overview key={scanVersion} name={preferences.name.trim().split(' ')[0] ?? ''} analysis={result} navigate={navigate} exportScan={() => void save('scan')}/>}
           {view === 'routes' && <Explorer key={scanVersion} analysis={result} initialFilters={routeFilters} initialRoute={focusedRoute}
             handoff={(page, route) => { setFocusedRoute(route); setView(page); }}/>}
           {view === 'changes' && <Review diff={diff} policies={policies} loading={comparing || matrixSaving}
@@ -259,12 +312,16 @@ function App() {
             initialTab={coverageStart.drift ? 'drift' : 'coverage'} analysis={result} inspectRoute={inspectRoute} openMatrix={route => {
               navigate('matrix'); setFocusedRoute(route);
             }}/>}
+          </div>
         </div>}
-        {switchConfirm && <Modal title="Switch projects?" close={() => setSwitchConfirm(false)}>
+        {switchConfirm && <Modal title="Switch projects?" close={() => setSwitchConfirm(undefined)}>
           <p>This project has unsaved policy changes.</p><div className="toolbar dialog-actions">
-            <button autoFocus onClick={() => setSwitchConfirm(false)}>Cancel</button>
-            <button className="danger-button" onClick={() => { setSwitchConfirm(false); void open(); }}>Discard and switch</button>
+            <button autoFocus onClick={() => setSwitchConfirm(undefined)}>Cancel</button>
+            <button className="danger-button" onClick={() => { const target = switchConfirm.recent; setSwitchConfirm(undefined); void open(target); }}>Discard and switch</button>
           </div></Modal>}
+        {settingsOpen && <Settings preferences={preferences} change={change} close={() => setSettingsOpen(false)}
+          clearRecent={async () => { await window.cress.clearRecent(); setRecent([]); }}/>}
+        {paletteOpen && <Palette commands={commands} close={() => setPaletteOpen(false)}/>}
       </div>
     </main>
   </div>;
