@@ -22,7 +22,7 @@ const recentFile = () => path.join(app.getPath('userData'), 'recent-projects.jso
 function recentProjects() {
   try {
     const data = JSON.parse(fs.readFileSync(recentFile(), 'utf8'));
-    return Array.isArray(data) ? data.filter(item => typeof item === 'string' && path.isAbsolute(item)).slice(0, 6) : [];
+    return Array.isArray(data) ? data.filter(item => typeof item === 'string' && path.isAbsolute(item)).slice(0, 20) : [];
   } catch { return []; }
 }
 function saveRecent(list) {
@@ -30,7 +30,9 @@ function saveRecent(list) {
 }
 function useProject(input) {
   selected = selectDirectory(input); selectionVersion++; scanResult = undefined; reportResult = undefined; openApiSource = undefined;
-  saveRecent([selected, ...recentProjects().filter(item => item !== selected)].slice(0, 6));
+  const list = recentProjects();
+  // Known projects keep their place so the switcher does not reorder under the pointer.
+  if (!list.includes(selected)) saveRecent([selected, ...list].slice(0, 20));
   return selected;
 }
 app.whenReady().then(() => {
@@ -124,7 +126,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('experience:source', event => { requireSender(event); if (!selected || !openApiSource) throw new Error('Import an OpenAPI document first'); return openApiSource; });
   ipcMain.handle('experience:export', async (event, content, extension) => {
-    requireSender(event); if (!selected || typeof content !== 'string' || content.length > 5 * 1024 * 1024 || !['json', 'html', 'ts', 'go'].includes(extension)) throw new Error('Invalid export');
+    requireSender(event); if (!selected || typeof content !== 'string' || content.length > 5 * 1024 * 1024 || !['json', 'html', 'ts', 'go', 'py', 'java', 'cs', 'php', 'rb', 'rs'].includes(extension)) throw new Error('Invalid export');
     const result = await dialog.showSaveDialog(window, { defaultPath: `cress-export.${extension}`, filters: [{ name: extension.toUpperCase(), extensions: [extension] }], properties: ['showOverwriteConfirmation'] });
     if (result.canceled || !result.filePath) return false;
     const destination = path.resolve(fs.realpathSync(path.dirname(result.filePath)), path.basename(result.filePath));

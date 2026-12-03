@@ -1,6 +1,6 @@
 {
   "name": "cress",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Local-first exploration of API authorization declarations",
   "type": "module",
   "engines": {
@@ -24,7 +24,13 @@
     "desktop:package": "npm run desktop:build && electron-builder"
   },
   "dependencies": {
+    "@ast-grep/lang-csharp": "^0.0.6",
     "@ast-grep/lang-go": "^0.0.6",
+    "@ast-grep/lang-java": "^0.0.7",
+    "@ast-grep/lang-php": "^0.0.7",
+    "@ast-grep/lang-python": "^0.0.6",
+    "@ast-grep/lang-ruby": "^0.0.7",
+    "@ast-grep/lang-rust": "^0.0.7",
     "@ast-grep/napi": "^0.51.3",
     "commander": "^12.1.0",
     "react": "^19.3.1",

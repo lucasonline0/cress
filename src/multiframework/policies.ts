@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Framework } from './detection.js';
+import { isFramework, type Framework } from './catalog.js';
 import type { ProjectAnalysis, ProjectDeclaration, ProjectRoute } from './project.js';
 
 export interface Policy { framework: Framework; method: string; path: string; requiredDeclarations: string[]; application?: string }
@@ -14,7 +14,7 @@ export function loadPolicies(root: string): Policy[] {
   return (value as { policies: unknown[] }).policies.map((entry, index) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`Invalid policy ${index + 1}.`);
     const p = entry as Record<string, unknown>;
-    if (!['nestjs', 'nextjs', 'go-chi'].includes(String(p.framework)) || typeof p.method !== 'string' || !/^[A-Z]+$/.test(p.method) || typeof p.path !== 'string' || !p.path.startsWith('/') || !Array.isArray(p.requiredDeclarations) || !p.requiredDeclarations.length || !p.requiredDeclarations.every(x => typeof x === 'string' && x.trim() === x && x.length > 0) || (p.application !== undefined && (typeof p.application !== 'string' || !p.application))) throw new Error(`Invalid policy ${index + 1}: expected framework, uppercase method, absolute path and nonempty requiredDeclarations.`);
+    if (!isFramework(p.framework) || typeof p.method !== 'string' || !/^[A-Z]+$/.test(p.method) || typeof p.path !== 'string' || !p.path.startsWith('/') || !Array.isArray(p.requiredDeclarations) || !p.requiredDeclarations.length || !p.requiredDeclarations.every(x => typeof x === 'string' && x.trim() === x && x.length > 0) || (p.application !== undefined && (typeof p.application !== 'string' || !p.application))) throw new Error(`Invalid policy ${index + 1}: expected framework, uppercase method, absolute path and nonempty requiredDeclarations.`);
     return p as unknown as Policy;
   });
 }

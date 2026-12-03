@@ -43,7 +43,18 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); }
 
 /* Sidebar */
 .sidebar { overflow-y: auto; gap: 4px; transition: width .25s var(--ease), flex-basis .25s var(--ease); }
-.sidebar .brand { margin-bottom: 14px; }
+.side-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 14px; }
+.side-header .icon-button { flex: none; color: var(--muted-strong); }
+.rail .side-header { flex-direction: column; }
+.switcher { display: grid; gap: 4px; width: 100%; min-width: 0; }
+.switcher .side-button { width: 100%; min-width: 0; }
+.switcher svg { flex: none; }
+.project-list { display: grid; gap: 2px; max-height: 40vh; overflow-y: auto; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--panel-radius); animation: rise .25s var(--ease); }
+.project-list .side-button { animation: rise .3s var(--ease) backwards; }
+.project-list .side-button[aria-current] { background: var(--selection); color: var(--text); font-weight: 650; }
+.project-button svg:last-child { transition: transform .25s var(--ease); }
+.project-button[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+.rail .project-button svg:last-child { display: none; }
 .side-button, .sidebar nav button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 9px 10px; font-size: 13px; text-align: left; white-space: nowrap; }
 .side-button { background: transparent; border-color: transparent; color: var(--muted-strong); flex: none; }
 .side-button svg, .sidebar nav svg { flex: none; }
@@ -189,3 +200,37 @@ button { transition: background-color .15s ease, border-color .15s ease, color .
 body, .sidebar, .panel, .explorer, .summary-item { transition: background-color .3s ease, border-color .3s ease, color .3s ease, transform .2s var(--ease), width .25s var(--ease), flex-basis .25s var(--ease); }
 :root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after, .dialog::backdrop { animation: none !important; transition: none !important; } }
+
+/* Middleware map */
+.chain-note { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+.chain { list-style: none; margin: 0; padding: 0; }
+.chain > li { position: relative; margin-left: 7px; padding: 0 0 14px 22px; border-left: 2px solid var(--border); animation: slide .35s ease backwards; }
+.chain > li:last-child { border-left-color: transparent; padding-bottom: 0; }
+.chain > li::before { content: ''; position: absolute; left: -6px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--surface); border: 2px solid var(--muted); }
+.chain > li:nth-child(2) { animation-delay: .05s; }
+.chain > li:nth-child(3) { animation-delay: .1s; }
+.chain > li:nth-child(4) { animation-delay: .15s; }
+.chain > li:nth-child(5) { animation-delay: .2s; }
+.chain > li:nth-child(n+6) { animation-delay: .25s; }
+.chain-end { font-weight: 650; color: var(--muted-strong); overflow-wrap: anywhere; }
+.chain > .chain-end::before { background: var(--muted-strong); border-color: var(--muted-strong); }
+.chain-step { display: grid; gap: 4px; }
+.chain-step > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.chain-step small { color: var(--muted); }
+.chain-step code { overflow-wrap: anywhere; }
+.chain > .scope-global::before { border-style: dashed; }
+
+/* Detected framework cards */
+.framework-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.framework-grid > li { display: grid; animation: rise .4s ease backwards; }
+.framework-grid > li:nth-child(2) { animation-delay: .06s; }
+.framework-grid > li:nth-child(3) { animation-delay: .12s; }
+.framework-grid > li:nth-child(n+4) { animation-delay: .18s; }
+.framework-card { display: grid; align-content: start; gap: 8px; padding: 16px; text-align: left; white-space: normal; transition: transform .18s ease, border-color .18s ease; }
+.framework-card:hover { transform: translateY(-2px); border-color: var(--muted); }
+.framework-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.framework-card small { color: var(--muted); font-weight: 500; }
+.framework-total b { font-size: 24px; margin-right: 4px; }
+.framework-card svg { width: 100%; height: 6px; border-radius: 3px; }
+.framework-card .track { fill: var(--selection); }
+.framework-card .fill { fill: var(--muted-strong); transform-origin: left; animation: grow .7s ease backwards; }

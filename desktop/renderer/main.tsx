@@ -40,7 +40,7 @@ declare global {
       coverage(includeOpenApi?: boolean): Promise<Report>;
       importOpenApi(): Promise<Report | null>;
       openApiSource(): Promise<{ file: string; text: string }>;
-      exportText(content: string, extension: 'json' | 'html' | 'go' | 'ts'): Promise<boolean>;
+      exportText(content: string, extension: string): Promise<boolean>;
       checkUpdate(): Promise<UpdateInfo>;
       installUpdate(): Promise<{ status: string }>;
       onUpdateProgress(callback: (progress: UpdateProgress) => void): () => void;
@@ -119,6 +119,7 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const change = (changes: Partial<Preferences>) => setPreferences(current => ({ ...current, ...changes }));
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -258,11 +259,11 @@ function App() {
   if (!preferences.onboarded) return <Onboarding preferences={preferences} change={change}/>;
   return <div className="app">
     <aside className={rail ? 'sidebar rail' : 'sidebar'}>
-      <div className="brand"><img src="./cress-black.png" alt=""/><b>cress.</b></div>
-      <button className="side-button" aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!rail}
-        title={rail ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}><Icon name="sidebar"/><span>Collapse</span></button>
-      {project && <button className="side-button project-button" title={`Switch project · ${project}`} aria-label="Switch project" disabled={busy}
-        onClick={() => requestOpen()}><Icon name="folder"/><span>{folderName(project)}</span></button>}
+      <div className="side-header">
+        <div className="brand"><img src="./cress-black.png" alt=""/><b>cress.</b></div>
+        <button className="icon-button" aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!rail}
+          title={rail ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}><Icon name="sidebar"/></button>
+      </div>
       <button className="side-button search-button" aria-label="Search" title="Search (Ctrl K)" onClick={() => setPaletteOpen(true)}>
         <Icon name="search"/><span>Search</span><kbd>Ctrl K</kbd></button>
       {result && <nav id="workspace-nav" aria-label="Workspace">
@@ -274,6 +275,22 @@ function App() {
       </nav>}
       <div className="side-footer">
         {updateIndicator}
+        {(project || recent.length > 0) && <div className="switcher" onKeyDown={event => {
+          if (event.key !== 'Escape' || !switcherOpen) return;
+          setSwitcherOpen(false);
+          event.currentTarget.querySelector<HTMLButtonElement>('.project-button')?.focus();
+        }}>
+          {switcherOpen && <div className="project-list" id="project-list" role="group" aria-label="Projects">
+            {recent.map((path, index) => <button key={path} className={`side-button stagger-${index}`} title={path} disabled={busy}
+              aria-current={path === project ? 'true' : undefined} onClick={() => { setSwitcherOpen(false); if (path !== project) requestOpen(path); }}>
+              <Icon name="folder"/><span>{folderName(path)}</span></button>)}
+            <button className="side-button add-project" title="Add project" disabled={busy}
+              onClick={() => { setSwitcherOpen(false); requestOpen(); }}><Icon name="plus"/><span>Add project</span></button>
+          </div>}
+          <button className="side-button project-button" title={project ? `Switch project · ${project}` : 'Switch project'} aria-label="Switch project"
+            aria-expanded={switcherOpen} aria-controls="project-list" disabled={busy} onClick={() => setSwitcherOpen(!switcherOpen)}>
+            <Icon name="folder"/><span>{project ? folderName(project) : 'Projects'}</span><Icon name="chevron"/></button>
+        </div>}
         <div className="user"><span className="avatar" aria-hidden="true">{(preferences.name.trim()[0] ?? '?').toUpperCase()}</span>
           <span className="user-name">{preferences.name.trim() || 'Your name'}</span>
           <button className="icon-button" aria-label="Settings" title="Settings (Ctrl ,)" onClick={() => setSettingsOpen(true)}><Icon name="gear"/></button></div>
