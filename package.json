@@ -1,6 +1,6 @@
 {
   "name": "cress",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Local-first exploration of API authorization declarations",
   "type": "module",
   "engines": {
