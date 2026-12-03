@@ -2,7 +2,7 @@
 
 Cress is a local-first desktop tool for exploring route authorization declarations in TypeScript, Go, Python, Java, C#, PHP, Ruby and Rust APIs and reviewing changes between Git revisions. It reports what it observes in source; it does not determine runtime access or scan for vulnerabilities.
 
-![Cress access explorer](docs/screenshots/access-explorer.png)
+![Cress overview showing routes from three applications](docs/screenshots/overview.png)
 
 ## Desktop application
 
