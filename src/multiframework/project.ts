@@ -2,6 +2,7 @@ import path from 'node:path';
 import { statSync } from 'node:fs';
 import { analyzeSourceTexts } from '../analyzer.js';
 import type { AnalysisStatus, AuthorizationDeclaration, RouteFinding, SourceLocation } from '../types.js';
+import { frameworks } from './catalog.js';
 import { readProjectFiles, type Application, type Framework, type ProjectFile } from './detection.js';
 import { scanFrameworkSources } from './scan.js';
 
@@ -32,13 +33,14 @@ export function analyzeProjectSources(root: string, files: ProjectFile[], inputW
   const applications = [...other.applications];
   const routes: ProjectRoute[] = other.routes.map(route => ({
     framework: route.framework, application: route.application, method: route.method, path: route.path, handler: route.handler,
-    source: route.source, declarations: route.declarations.map(declaration => ({ kind: route.framework === 'go-chi' ? 'middleware' : 'helper call', scope: 'unknown', ...declaration })),
+    source: route.source, declarations: route.declarations,
     status: route.method === 'UNRESOLVED' || route.path === null ? 'UNRESOLVED' : 'REQUIRES_REVIEW', warnings: ['Observed declarations do not establish effective authorization.'],
   }));
-  const globalDeclarations: ProjectAnalysis['globalDeclarations'] = other.globalObservations.map(o => ({ application: o.application, framework: 'nextjs', declaration: { kind: 'middleware observation', scope: 'global', expression: o.expression, source: { file: o.file, line: o.line }, semantics: 'UNKNOWN' } }));
+  const globalDeclarations: ProjectAnalysis['globalDeclarations'] = other.globalObservations.map(o => ({ application: o.application, framework: o.framework, declaration: { kind: 'middleware observation', scope: 'global', expression: o.expression, source: { file: o.file, line: o.line }, semantics: 'UNKNOWN' } }));
   const warnings = [...inputWarnings, ...other.warnings];
   if (applications.some(a => a.framework === 'nextjs')) warnings.push('Next.js middleware matchers, indirect exports, and runtime authorization are not fully analyzed.');
   if (applications.some(a => a.framework === 'go-chi')) warnings.push('Chi mounts, indirect router construction, cross-package registrations, build constraints, and runtime authorization may be unresolved.');
+  for (const framework of new Set(applications.map(a => a.framework))) if (!['nestjs', 'nextjs', 'go-chi'].includes(framework)) warnings.push(`${frameworks[framework].label} routes are read from source conventions; dynamic registration and runtime authorization may be unresolved.`);
   const nestApps = applications.filter(app => app.framework === 'nestjs');
   // Existing users can scan controller directories without a package manifest.
   if (!nestApps.length) nestApps.push({ framework: 'nestjs', root: '.' });

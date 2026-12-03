@@ -11,13 +11,26 @@ const states: Record<ProjectRoute['status'], string> = {
   REQUIRES_REVIEW: 'Review required',
 };
 
+const kinds: Record<string, string> = { middleware: 'Middleware', decorator: 'Decorator', 'handler check': 'Check inside handler', 'route option': 'Route option', 'helper call': 'Helper call' };
+const scopes: Record<string, string> = { global: 'application', controller: 'controller', router: 'router or group', handler: 'this route', unknown: 'scope unknown' };
+
+/** Declarations in the order observed, from the request towards the handler. */
 export function RouteDeclarations({ route }: { route: ProjectRoute }) {
-  return route.declarations.length ? <ul className="data-list">{route.declarations.map((declaration, index) => <li className="evidence" key={index}>
-    <strong>{declaration.kind === 'middleware' ? 'Middleware' : declaration.kind}</strong>
-    <small>{declaration.scope} · {declaration.semantics === 'OBSERVED' ? 'Observed' : 'Unknown semantics'}</small>
+  if (!route.declarations.length) return <p>No local declarations observed.</p>;
+  const inside = route.declarations.filter(declaration => declaration.kind === 'handler check');
+  const before = route.declarations.filter(declaration => declaration.kind !== 'handler check');
+  const step = (declaration: ProjectRoute['declarations'][number], index: number) => <li className={`chain-step scope-${declaration.scope}`} key={index}>
+    <div><strong>{kinds[declaration.kind] ?? declaration.kind}</strong>
+      <small>{scopes[declaration.scope] ?? declaration.scope} · {declaration.semantics === 'OBSERVED' ? 'Observed' : 'Unknown semantics'}</small></div>
     <code>{declaration.expression ?? 'Unresolved expression'}</code>
     <Source {...declaration.source}/>
-  </li>)}</ul> : <p>No local declarations observed.</p>;
+  </li>;
+  return <ol className="chain" aria-label="Middleware map">
+    <li className="chain-end">Request</li>
+    {before.map(step)}
+    <li className="chain-end">Handler <code>{route.handler}</code></li>
+    {inside.map(step)}
+  </ol>;
 }
 
 export function Explorer({ analysis, initialFilters, initialRoute, handoff }: {
@@ -93,7 +106,8 @@ export function Explorer({ analysis, initialFilters, initialRoute, handoff }: {
           <button onClick={() => handoff('matrix', selected)}>Open in Matrix</button>
           <button onClick={() => handoff('studio', selected)}>Open in Test Studio</button>
         </div>
-        <h3>Source declarations</h3>
+        <h3>Middleware map</h3>
+        <p className="chain-note">Source order as read. Runtime execution and effect are not established.</p>
         <RouteDeclarations route={selected}/>
         <Limits items={selected.warnings}/>
       </> : <Empty title="Select a route"><p>Inspect its handler and source declarations.</p></Empty>}</div>

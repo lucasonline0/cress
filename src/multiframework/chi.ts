@@ -1,8 +1,7 @@
-import go from '@ast-grep/lang-go';
-import { parse, registerDynamicLanguage, type SgNode } from '@ast-grep/napi';
+import type { SgNode } from '@ast-grep/napi';
+import { parseSource } from './ast.js';
 import path from 'node:path';
 import type { ProjectFile } from './detection.js';
-registerDynamicLanguage({ go });
 
 export interface ChiMiddleware { expression: string; file: string; line: number }
 export interface ChiRoute { method: string; path: string; handler: string; file: string; line: number; middleware: ChiMiddleware[] }
@@ -45,7 +44,7 @@ export function indexChiHelpers(files: ProjectFile[], applicationRoot = '.'): Ch
   for (const source of files) {
     if (!source.file.endsWith('.go') || source.file.endsWith('_test.go') || hasBuildConstraints(source.file, source.content)) continue;
     let root: Node;
-    try { root = parse('go', source.content).root(); } catch { continue; }
+    try { root = parseSource('go', source.content); } catch { continue; }
     if (root.find({ rule: { kind: 'ERROR' } })) continue;
     parsed.push({ file: source.file, root });
     const directory = path.posix.dirname(source.file); const packageId = packageName(root);
@@ -86,7 +85,7 @@ export function indexChiHelpers(files: ProjectFile[], applicationRoot = '.'): Ch
 
 /** Analyze direct, lexically scoped Chi registrations only. No target code is run. */
 export function analyzeChiSource(file: string, source: string, helpers: ChiHelperIndex = { definitions: new Map(), imports: new Map() }): ChiResult {
-  const root = parse('go', source).root();
+  const root = parseSource('go', source);
   const routes: ChiRoute[] = []; const warnings: string[] = [];
   if (root.find({ rule: { kind: 'ERROR' } })) warnings.push(`${file}: malformed Go syntax; route coverage may be incomplete.`);
   if (hasBuildConstraints(file, source)) warnings.push(`${file}: Go build constraints are not evaluated.`);

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { frameworks, testExtension } from '../../src/multiframework/catalog';
 import type { AccessMatrix, TestRunner, TestScenario } from '../../src/multiframework/experience';
 import type { ProjectAnalysis, ProjectRoute } from '../../src/multiframework/project';
 import { applicationLabel, frameworkLabel, Badge, Empty, Source } from './UI';
@@ -64,7 +65,8 @@ function formatError(error: unknown) {
 }
 
 function StudioTemplate({ analysis, route, index, matrix }: { analysis: ProjectAnalysis; route: ProjectRoute; index: number; matrix: AccessMatrix }) {
-  const go = route.framework === 'go-chi';
+  const extension = testExtension(route.framework);
+  const javascript = extension === 'ts';
   const sameIdentity = (candidate: { framework: string; application: string; method: string; path: string | null }) =>
     candidate.framework === route.framework && candidate.application === route.application && candidate.method === route.method && candidate.path === route.path;
   const ambiguous = analysis.routes.filter(sameIdentity).length !== 1;
@@ -88,7 +90,7 @@ function StudioTemplate({ analysis, route, index, matrix }: { analysis: ProjectA
   const parameters = [...(route.path ?? '').matchAll(/(?:^|\/)(?::([A-Za-z0-9_]+)|\{([^/{}]+)\})(?=\/|$)/g)].map(match => match[1] ?? match[2]!);
 
   useEffect(() => {
-    if (go || !eligible) return;
+    if (!javascript || !eligible) return;
     let active = true;
     void window.cress.detectRunner(index).then(found => {
       if (!active) return;
@@ -98,7 +100,7 @@ function StudioTemplate({ analysis, route, index, matrix }: { analysis: ProjectA
       if (active) { setDetected([]); setDetectionError(formatError(error)); }
     });
     return () => { active = false; };
-  }, [eligible, go, index]);
+  }, [eligible, javascript, index]);
 
   async function run(action: () => Promise<void>) {
     setError(''); setNotice('');
@@ -132,7 +134,7 @@ function StudioTemplate({ analysis, route, index, matrix }: { analysis: ProjectA
     <div className="studio-settings">
       <section className="panel">
         <h2>2. Select scenarios</h2>
-        {go ? <Badge>Go testing</Badge> : <label className="field">Test runner
+        {!javascript ? <Badge>{frameworks[route.framework].label} test client</Badge> : <label className="field">Test runner
           <select value={runner} disabled={!detected || !eligible || working} onChange={event => setRunner(event.target.value as TestRunner | '')}>
             <option value="">Choose a runner</option><option value="jest">Jest</option><option value="vitest">Vitest</option>
           </select>
@@ -175,7 +177,7 @@ function StudioTemplate({ analysis, route, index, matrix }: { analysis: ProjectA
           <StatusField label="Expected status · third-party resource" value={otherStatus} change={setOtherStatus}/>
         </div>}
         {!eligible && <p>{ambiguous ? 'This endpoint has an ambiguous identity.' : 'This endpoint has an unresolved identity.'}</p>}
-        <button className="primary" disabled={working || !eligible || (!go && (!detected || !runner))}
+        <button className="primary" disabled={working || !eligible || (javascript && (!detected || !runner))}
           onClick={() => void generate()}>{working ? 'Generating…' : 'Generate template'}</button>
         {error && <p role="alert" className="field-error">{error}</p>}
       </section>
@@ -190,7 +192,7 @@ function StudioTemplate({ analysis, route, index, matrix }: { analysis: ProjectA
         <div className="toolbar"><button onClick={() => void run(async () => {
           await navigator.clipboard.writeText(code); setNotice('Template copied.');
         })}>Copy</button><button onClick={() => void run(async () => {
-          if (await window.cress.exportText(code, go ? 'go' : 'ts')) setNotice('Template exported.');
+          if (await window.cress.exportText(code, extension)) setNotice('Template exported.');
         })}>Export</button></div>
         <p role="status">{notice}</p>
       </>}

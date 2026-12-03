@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { frameworks } from '../../src/multiframework/catalog';
 import type { ProjectAnalysis } from '../../src/multiframework/project';
-import { applicationLabel, frameworkLabel, Empty, Limits, Source, type View } from './UI';
+import { applicationLabel, frameworkLabel, Badge, Empty, Limits, Source, type View } from './UI';
 
 export function Overview({ name, analysis, navigate, exportScan }: {
   name: string;
@@ -57,11 +58,21 @@ export function Overview({ name, analysis, navigate, exportScan }: {
       <h2 id="applications" tabIndex={-1}>Detected applications</h2>
       <p>{analysis.scannedFiles} files considered</p>
       {analysis.applications.length === 0 ? <Empty title="No supported applications detected"/> :
-        <ul className="data-list">{analysis.applications.map(app => {
-          const total = analysis.routes.filter(route => route.framework === app.framework && route.application === app.root).length;
-          return <li key={JSON.stringify([app.framework, app.root])}><button className="data-row"
+        <ul className="framework-grid">{analysis.applications.map(app => {
+          const routes = analysis.routes.filter(route => route.framework === app.framework && route.application === app.root);
+          const declared = routes.filter(route => route.declarations.length > 0).length;
+          const checks = routes.filter(route => route.declarations.some(declaration => declaration.kind === 'handler check')).length;
+          const open = routes.filter(route => !route.path || route.method === 'UNRESOLVED').length;
+          return <li key={JSON.stringify([app.framework, app.root])}><button className="framework-card"
             onClick={() => navigate('routes', { framework: app.framework, application: app.root })}>
-            <strong>{applicationLabel(app.root)}</strong><span>{frameworkLabel(app.framework)}</span><span>{total} {total === 1 ? 'route' : 'routes'} →</span>
+            <span className="framework-title"><strong>{frameworkLabel(app.framework)}</strong><Badge>{frameworks[app.framework].language}</Badge></span>
+            <small>{applicationLabel(app.root)}</small>
+            <span className="framework-total"><b>{routes.length}</b> {routes.length === 1 ? 'route' : 'routes'} →</span>
+            <svg viewBox={`0 0 ${Math.max(routes.length, 1)} 1`} preserveAspectRatio="none" aria-hidden="true">
+              <rect className="track" width={Math.max(routes.length, 1)} height="1"/>
+              <rect className="fill" width={declared} height="1"/>
+            </svg>
+            <small>{declared} with declarations · {checks} with handler checks · {open} unresolved</small>
           </button></li>;
         })}</ul>}
     </section>

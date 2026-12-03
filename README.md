@@ -1,6 +1,6 @@
 # Cress
 
-Cress is a local-first desktop tool for exploring NestJS, Next.js API, and Go/Chi route authorization declarations and reviewing changes between Git revisions. It reports what it observes in source; it does not determine runtime access or scan for vulnerabilities.
+Cress is a local-first desktop tool for exploring route authorization declarations in TypeScript, Go, Python, Java, C#, PHP, Ruby and Rust APIs and reviewing changes between Git revisions. It reports what it observes in source; it does not determine runtime access or scan for vulnerabilities.
 
 ![Cress access explorer](docs/screenshots/access-explorer.png)
 
@@ -14,11 +14,20 @@ Analysis stays on your computer and does not execute the project. Dynamic expres
 
 ## Analysis coverage and limitations
 
-Cress discovers applications from package manifests and Go modules, and can find NestJS controllers in a directory without a manifest. Mixed repositories are analyzed by application root. Generated and dependency directories are skipped. A supported framework with no recognized API routes is distinct from an unsupported project; neither proves that the project has no endpoints.
+Cress discovers applications from dependency manifests, and can find NestJS controllers in a directory without a manifest. Mixed repositories are analyzed by application root. Generated and dependency directories are skipped. A supported framework with no recognized API routes is distinct from an unsupported project; neither proves that the project has no endpoints.
 
 - **NestJS:** literal controller and HTTP method decorators, guards, roles, public markers and observed global guard or metadata declarations. Dynamic expressions and custom semantics require review.
 - **Next.js:** App Router `app/api/**/route` and Pages Router `pages/api/**` files, including supported JavaScript and TypeScript extensions and dynamic segments. Pages Router methods are unresolved except for supported explicit switch cases with a rejecting default. Authorization-related calls and middleware matcher declarations are observations, not proof of enforcement. Middleware applicability, indirect exports and runtime behavior are not fully resolved.
 - **Go/Chi:** direct router registrations and lexically nested route groups, middleware, and route-local `With` chains. Same-function named mounts and direct router-parameter helpers within the local Go module are recognized; dynamic registrations, other mounts, router aliases, indirect cross-package construction and custom middleware behavior may be unresolved. Go itself is not required to run Cress.
+- **Hono, Express, Fastify, Koa, Elysia:** verb registrations on routers created in source, prefixes and mounts across relative imports, ordered middleware, plugin hooks, and register helpers named `app`, `router`, `server` or `fastify`. Package aliases, computed paths and factory-built routers may be unresolved.
+- **Gin, Echo, Fiber, Gorilla Mux:** direct registrations, groups and subrouters, `Use` and per-route middleware, and helpers that receive a router.
+- **FastAPI, Flask:** route decorators, routers and blueprints with prefixes, dependencies, and view decorators. **Django:** `urlpatterns` with `path`, `re_path` and `include`, view decorators and permission classes; viewset router registrations require review.
+- **Spring:** controller mapping annotations and security annotations. Security filter chain matchers are not applied to individual routes.
+- **ASP.NET Core:** controller attributes and minimal API `Map*` calls, including `MapGroup` and authorization fluent calls.
+- **Laravel:** `routes/*.php` groups, prefixes, resources, middleware and controller checks. **Rails:** `config/routes.rb` resources, namespaces, scopes and `before_action` filters. Engine and gem-provided routes require review.
+- **Axum, Actix Web:** router chains, nesting and layers; attribute routes, scopes and wraps.
+
+Detection uses `package.json`, `go.mod`, `requirements*.txt`, `pyproject.toml`, `Pipfile`, `pom.xml`, Gradle files, `*.csproj`, `composer.json`, `Gemfile` and `Cargo.toml`. "Checks inside the handler" are calls whose names read like authorization checks; for the TypeScript server frameworks Cress also follows one call into imported project functions. Naming is evidence for review, not proof of what a call does. Test templates use each framework's test client and are generated skipped.
 
 Git comparison uses local Git tree contents and the working tree. It does not check out or fetch a revision. Route moves, duplicate identities and dynamic constructs may be ambiguous; review source references. Reports are offline and do not establish runtime access.
 

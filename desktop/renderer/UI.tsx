@@ -1,3 +1,4 @@
+import { frameworks, isFramework } from '../../src/multiframework/catalog';
 import React, { type ReactNode } from 'react';
 
 export const pages = {
@@ -10,7 +11,9 @@ export const pages = {
 } as const;
 export type View = keyof typeof pages;
 
-const iconPaths: Record<View | 'sidebar' | 'folder' | 'search' | 'gear' | 'general' | 'appearance' | 'shortcuts' | 'data' | 'about', string> = {
+const iconPaths: Record<View | 'sidebar' | 'folder' | 'search' | 'gear' | 'plus' | 'chevron' | 'general' | 'appearance' | 'shortcuts' | 'data' | 'about', string> = {
+  plus: 'M12 5v14M5 12h14',
+  chevron: 'm7 14 5-5 5 5',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm5-2 5 5',
   gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-2-4-2 1-2-1V5H9v2L7 8 5 7l-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h6v-2l2-1 2 1 2-4-2-1z',
   general: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-6 16-6 16 0',
@@ -34,8 +37,7 @@ export function Icon({ name }: { name: keyof typeof iconPaths }) {
 }
 
 export function frameworkLabel(framework: string) {
-  const labels: Record<string, string> = { nestjs: 'NestJS', nextjs: 'Next.js', 'go-chi': 'Go / Chi' };
-  return labels[framework] ?? framework;
+  return isFramework(framework) ? frameworks[framework].label : framework;
 }
 
 export function applicationLabel(application: string) {
