@@ -10,8 +10,8 @@ case "${HOME:-}" in /*) ;; *) fail 'HOME must be an absolute directory.';; esac
 case "$HOME${XDG_DATA_HOME:-}" in *$'\n'*|*$'\r'*) fail 'Directory paths containing newlines are not supported.';; esac
 
 manifest_url='https://getcress.vercel.app/releases/linux-x86_64.txt'
-icon_url='https://getcress.vercel.app/brand/icon_app.png'
-icon_sha='d99353f679b5441b0748532445cd07d4d457bb20b8d5476f9521e0b7d72d01fe'
+icon_url='https://raw.githubusercontent.com/lucasonline0/cress/fc37eff8d95e08f13894dc35792f5a6f5a0d8c84/assets/brand/icon_app.png'
+icon_sha='40dfe851f8c0db33cb0c197bb2047e001220018128e75cb35658c47b4ddad289'
 base="$HOME/.local/opt/cress"
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 case "$data_home" in /*) ;; *) fail 'XDG_DATA_HOME must be an absolute directory.';; esac

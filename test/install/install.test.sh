@@ -14,7 +14,7 @@ done
 [ "${TEST_FAIL:-}" != "$url" ] || exit 22
 case "$url" in
  https://getcress.vercel.app/releases/linux-x86_64.txt) cp "$TEST_MANIFEST" "$output";;
- https://getcress.vercel.app/brand/icon_app.png) cp "$TEST_ICON" "$output";;
+ https://raw.githubusercontent.com/lucasonline0/cress/fc37eff8d95e08f13894dc35792f5a6f5a0d8c84/assets/brand/icon_app.png) cp "$TEST_ICON" "$output";;
  https://github.com/lucasonline0/cress/releases/download/*) cp "$TEST_BINARY" "$output";;
  *) exit 22;;
 esac

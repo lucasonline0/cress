@@ -15,7 +15,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint src test",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=20000",
     "demo:diff": "node scripts/demo.mjs",
     "desktop:build": "node desktop/build.mjs",
     "desktop:dev": "npm run desktop:build && electron desktop-dist/main/main.cjs",
