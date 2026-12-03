@@ -1,6 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cress', Object.freeze({
   openProject: () => ipcRenderer.invoke('project:open'),
+  recentProjects: () => ipcRenderer.invoke('project:recent'),
+  openRecent: project => ipcRenderer.invoke('project:openRecent', project),
+  clearRecent: () => ipcRenderer.invoke('project:clearRecent'),
   example: () => ipcRenderer.invoke('project:example'),
   scan: project => ipcRenderer.invoke('project:scan', project),
   gitRefs: () => ipcRenderer.invoke('project:gitRefs'),

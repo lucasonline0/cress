@@ -18,17 +18,29 @@ const { execFileSync } = require('node:child_process');
   git('add', '.'); git('commit', '-qm', 'baseline');
   fs.writeFileSync(source, "@Controller('users')\nclass Users { @Get() @Roles('USER') list() {} }\n");
   fs.writeFileSync(path.join(repo, '.cress.json'), JSON.stringify({ policies: [{ framework: 'nestjs', method: 'GET', path: '/users', requiredDeclarations: ['ADMIN'] }] }));
-  const app = await electron.launch(process.env.CRESS_PACKAGED_EXECUTABLE ? { executablePath: process.env.CRESS_PACKAGED_EXECUTABLE, args: ['--disable-gpu'], cwd: dir } : { args: ['--disable-gpu', 'desktop-dist/main/main.cjs'] });
+  const app = await electron.launch(process.env.CRESS_PACKAGED_EXECUTABLE ? { executablePath: process.env.CRESS_PACKAGED_EXECUTABLE, args: ['--disable-gpu', '--user-data-dir=' + path.join(dir, 'profile')], cwd: dir } : { args: ['--disable-gpu', '--user-data-dir=' + path.join(dir, 'profile'), 'desktop-dist/main/main.cjs'] });
   try {
     const w = await app.firstWindow();
     const capture = async name => {
       if (process.env.CRESS_SCREENSHOT_DIR) {
         fs.mkdirSync(process.env.CRESS_SCREENSHOT_DIR, { recursive: true });
+        await w.waitForTimeout(900);
         await w.screenshot({ path: path.join(process.env.CRESS_SCREENSHOT_DIR, name + '.png') });
       }
     };
     const navigate = name => w.getByRole('navigation', { name: 'Workspace' }).getByRole('button', { name, exact: true }).click();
     await w.emulateMedia({ colorScheme: 'light' });
+    await w.getByRole('heading', { name: 'What should we call you?' }).waitFor();
+    await w.setViewportSize({ width: 1280, height: 820 });
+    await w.getByLabel('Your name').fill('Ana Souza');
+    await capture('00-onboarding-name');
+    await w.getByRole('button', { name: 'Continue' }).click();
+    await w.getByRole('heading', { name: 'Choose your theme' }).waitFor();
+    await w.getByRole('button', { name: 'Dracula' }).click();
+    if (await w.locator('html').getAttribute('data-theme') !== 'dracula') throw new Error('Theme did not apply');
+    await capture('00-onboarding-theme');
+    await w.getByRole('button', { name: 'Match system' }).click();
+    await w.getByRole('button', { name: 'Start using Cress' }).click();
     await w.getByRole('button', { name: 'Open project', exact: true }).waitFor();
     if (await w.getByLabel('Git baseline').count()) throw new Error('Review form appeared on the welcome screen');
     await capture('01-welcome-light');
@@ -40,6 +52,18 @@ const { execFileSync } = require('node:child_process');
     await w.getByRole('heading', { name: 'Overview', exact: true }).waitFor({ timeout: 30000 });
     await w.getByRole('button', { name: /Routes with policies.*1/ }).waitFor();
     await capture('02-overview-light');
+    await w.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = w.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('button', { name: 'Appearance' }).click();
+    await settings.getByRole('button', { name: 'Cress graphite' }).click();
+    await capture('02b-settings');
+    await settings.getByRole('button', { name: 'Match system' }).click();
+    await w.keyboard.press('Escape');
+    await w.keyboard.press('Control+k');
+    await w.getByRole('combobox').fill('GET /users');
+    await capture('02c-search');
+    await w.keyboard.press('Enter');
+    await w.getByRole('heading', { name: 'Source declarations' }).waitFor();
 
     await navigate('Access Matrix');
     await w.getByRole('heading', { name: 'Create your first access profile' }).waitFor();
@@ -185,6 +209,12 @@ const { execFileSync } = require('node:child_process');
     await report.locator('#framework').selectOption('nextjs');
     if (await report.locator('[data-route]:visible').count() !== 1) throw new Error('Offline framework filter did not select the Next.js route');
     await report.close();
+    await w.reload();
+    await w.getByRole('button', { name: 'Open project', exact: true }).waitFor();
+    await w.getByRole('region', { name: 'Recent projects' }).getByRole('button', { name: /mixed/ }).waitFor();
+    await capture('12-welcome-recent');
+    await w.getByRole('region', { name: 'Recent projects' }).getByRole('button', { name: /mixed/ }).click();
+    await w.getByRole('heading', { name: 'Overview', exact: true }).waitFor({ timeout: 30000 });
     console.log('Desktop smoke passed: navigation, Matrix persistence, Studio generation, Coverage, OpenAPI, Git review and exports');
   } finally { await app.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 })().catch(e => { console.error(e); process.exit(1); });

@@ -18,6 +18,21 @@ function selectDirectory(input) {
   if (!fs.statSync(resolved).isDirectory()) throw new Error('Select a directory');
   return resolved;
 }
+const recentFile = () => path.join(app.getPath('userData'), 'recent-projects.json');
+function recentProjects() {
+  try {
+    const data = JSON.parse(fs.readFileSync(recentFile(), 'utf8'));
+    return Array.isArray(data) ? data.filter(item => typeof item === 'string' && path.isAbsolute(item)).slice(0, 6) : [];
+  } catch { return []; }
+}
+function saveRecent(list) {
+  try { fs.writeFileSync(recentFile(), JSON.stringify(list)); } catch { /* The recent list is optional. */ }
+}
+function useProject(input) {
+  selected = selectDirectory(input); selectionVersion++; scanResult = undefined; reportResult = undefined; openApiSource = undefined;
+  saveRecent([selected, ...recentProjects().filter(item => item !== selected)].slice(0, 6));
+  return selected;
+}
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   window = new BrowserWindow({ icon: path.join(__dirname, '../renderer/icon_app.png'), width: 1280, height: 820, minWidth: 760, minHeight: 540, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
@@ -32,7 +47,15 @@ app.whenReady().then(() => {
     const result = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
     if (result.canceled || !result.filePaths[0]) return null;
     if (busy) throw new Error('An operation is already running');
-    selected = selectDirectory(result.filePaths[0]); selectionVersion++; scanResult = undefined; reportResult = undefined; openApiSource = undefined; return selected;
+    return useProject(result.filePaths[0]);
+  });
+  ipcMain.handle('project:recent', event => { requireSender(event); return recentProjects(); });
+  ipcMain.handle('project:clearRecent', event => { requireSender(event); saveRecent([]); });
+  ipcMain.handle('project:openRecent', (event, project) => {
+    requireSender(event);
+    if (busy) throw new Error('An operation is already running');
+    if (!recentProjects().includes(project)) throw new Error('This project is not in the recent list');
+    return useProject(project);
   });
   ipcMain.handle('project:example', event => { requireSender(event); if (busy) throw new Error('An operation is already running'); selected = selectDirectory(path.resolve(__dirname, '../../test/fixtures/nest-app/src')); selectionVersion++; scanResult = undefined; reportResult = undefined; openApiSource = undefined; return selected; });
   ipcMain.handle('project:scan', async (event, project) => {
