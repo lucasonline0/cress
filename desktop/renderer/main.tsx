@@ -1,3 +1,4 @@
+import { Mascot } from './Mascot';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProjectAnalysis, ProjectRoute } from '../../src/multiframework/project';
@@ -260,7 +261,7 @@ function App() {
   return <div className="app">
     <aside className={rail ? 'sidebar rail' : 'sidebar'}>
       <div className="side-header">
-        <div className="brand"><img src="./cress-black.png" alt=""/><b>cress.</b></div>
+        <div className="brand"><Mascot/><b>cress.</b></div>
         <button className="icon-button" aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!rail}
           title={rail ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setCollapsed(!collapsed)}><Icon name="sidebar"/></button>
       </div>
@@ -298,7 +299,7 @@ function App() {
     </aside>
     <main>
       <div className="main-content" ref={contentRef}>
-        {!project && <div className="welcome"><img src="./cress-black.png" alt=""/>
+        {!project && <div className="welcome"><Mascot/>
           <h1>Explore authorization in your code</h1>
           <p>Open a project folder to inspect routes and access declarations on this device.</p>
           <div className="actions"><button className="primary" disabled={opening} onClick={() => void open()}>Open project</button></div>
@@ -308,7 +309,7 @@ function App() {
           </section>}
         </div>}
         {project && !result && !scanning && error && <button className="primary" onClick={() => void scan(project)}>Retry scan</button>}
-        {scanning && <div className="scanning" role="status"><img src="./cress-black.png" alt=""/><span>Scanning project…</span><i aria-hidden="true"/></div>}
+        {scanning && <div className="scanning" role="status"><Mascot/><span>Scanning project…</span><i aria-hidden="true"/></div>}
         {error && <p role="alert" className="feedback error">{error}</p>}
         {notice && <p role="status" className="feedback success">{notice}</p>}
         {result && <div inert={scanning}>

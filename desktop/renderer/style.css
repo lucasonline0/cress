@@ -37,7 +37,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .sidebar { width: 220px; flex: 0 0 220px; background: var(--sidebar); border-right: 1px solid var(--border); padding: 18px 12px; display: flex; flex-direction: column; }
 .sidebar.rail { width: 60px; flex-basis: 60px; padding-inline: 8px; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 9px; font-size: 24px; letter-spacing: -.06em; }
-.brand img { width: 25px; height: 31px; object-fit: contain; }
+.brand .mascot { width: 25px; height: 36px; flex: none; }
 .sidebar nav { display: grid; gap: 4px; margin-top: 28px; }
 .sidebar nav button { display: flex; align-items: center; gap: 10px; border: 0; text-align: left; background: transparent; font-size: 13px; padding: 10px; color: var(--muted-strong); }
 .sidebar nav button:hover { background: var(--hover); color: var(--text); }
@@ -141,7 +141,7 @@ input::placeholder { color: var(--muted); }
 .declaration p { margin: 6px 0 10px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 .error { margin: 22px 0; padding: 15px 18px; border: 1px solid var(--danger); border-radius: 8px; color: var(--danger); }
 .welcome { max-width: 670px; margin: max(11vh, 45px) auto; text-align: center; }
-.welcome img { width: 84px; height: 100px; object-fit: contain; }
+.welcome .mascot { width: 92px; height: 136px; }
 .welcome h1 { margin: 20px 0 13px; color: var(--text); font-size: clamp(34px, 3.6vw, 54px); letter-spacing: -.065em; line-height: 1.08; }
 .welcome p { margin: 0 auto; max-width: 420px; font-size: 14px; }
 .welcome .actions { display: flex; justify-content: center; margin-top: 31px; }

@@ -1,3 +1,4 @@
+import { Mascot } from './Mascot';
 import React, { useState, type FormEvent } from 'react';
 import { AccentPicker, ThemePicker, type Change } from './Appearance';
 import type { Preferences } from './preferences';
@@ -8,7 +9,7 @@ export function Onboarding({ preferences, change }: { preferences: Preferences; 
   function next(event: FormEvent) { event.preventDefault(); setStep('theme'); }
   return <div className="onboarding">
     <div className="onboarding-form">
-      <div className="brand"><img src="./cress-black.png" alt=""/><b>cress.</b></div>
+      <div className="brand"><Mascot/><b>cress.</b></div>
       <div className={`steps steps-${step}`} aria-hidden="true"><i/><i/></div>
       {step === 'name' ? <form className="onboarding-step" key="name" onSubmit={next}>
         <h1>What should we call you?</h1>
