@@ -38,6 +38,10 @@ base="$HOME/.local/opt/cress"
 [ -f "$HOME/.local/share/applications/org.cress.desktop" ]
 if command -v desktop-file-validate >/dev/null 2>&1; then desktop-file-validate "$HOME/.local/share/applications/org.cress.desktop"; fi
 [ -L "$HOME/.local/bin/cress-desktop" ]
+# The menu icon path must change with each release, or desktop shells keep showing a cached one.
+entry_icon() { grep '^Icon=' "$HOME/.local/share/applications/org.cress.desktop"; }
+[ "$(entry_icon)" = "Icon=$(readlink "$base/current")/icon.png" ]
+first_icon=$(entry_icon)
 [ "$("$HOME/.local/bin/cress-desktop")" = running ]
 first=$(readlink "$base/current")
 bash "$root/scripts/install.sh"
@@ -51,6 +55,8 @@ if TEST_FAIL='https://github.com/lucasonline0/cress/releases/download/v0.2.1/Cre
 if TEST_ARCH=aarch64 bash "$root/scripts/install.sh" > /dev/null 2>&1; then echo 'unsupported architecture accepted' >&2; exit 1; fi
 bash "$root/scripts/install.sh"
 [ "$(readlink "$base/current")" != "$first" ]
+[ "$(entry_icon)" != "$first_icon" ]
+[ "$(entry_icon)" = "Icon=$(readlink "$base/current")/icon.png" ]
 [ -f "$first/Cress.AppImage" ]
 if [ -n "${CRESS_TEST_REAL_APPIMAGE:-}" ]; then
   export TEST_BINARY="$CRESS_TEST_REAL_APPIMAGE"

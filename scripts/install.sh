@@ -65,16 +65,17 @@ if [ -e "$desktop" ] && ! grep -Fxq 'X-Cress-Installer=true' "$desktop"; then fa
 # A fixed launcher avoids evaluating any data from the release manifest.
 printf '#!/usr/bin/env bash\nset -e\napp=%q\nif [ ! -r /dev/fuse ] || [ ! -w /dev/fuse ] || { ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/null 2>&1; }; then\n  export APPIMAGE_EXTRACT_AND_RUN=1\nfi\nexec "$app" "$@"\n' "$base/current/Cress.AppImage" > "$stage/launcher"
 chmod 755 "$stage/launcher"
+release="$base/releases/$version-$sha256"
 # Desktop entry Exec escaping follows the freedesktop double-quoted argument rules.
 desktop_escape() { local v=$1; v=${v//\\/\\\\}; v=${v//\"/\\\"}; v=${v//\$/\\\$}; v=${v//\`/\\\`}; v=${v//%/%%}; printf '%s' "$v"; }
 {
   printf '[Desktop Entry]\nType=Application\nName=Cress\nComment=Explore API authorization declarations\n'
   printf 'Exec="%s"\n' "$(desktop_escape "$launcher")"
-  icon_path="$base/current/icon.png"; icon_path=${icon_path//\\/\\\\}
+  # Desktop shells cache icons by path, so each release gets its own.
+  icon_path="$release/icon.png"; icon_path=${icon_path//\\/\\\\}
   printf 'Icon=%s\n' "$icon_path"
   printf 'Terminal=false\nCategories=Development;\nStartupWMClass=cress\nX-Cress-Installer=true\n'
 } > "$stage/entry.desktop"
-release="$base/releases/$version-$sha256"
 if [ -e "$release" ]; then
   [ -d "$release" ] && [ ! -L "$release" ] || fail 'Release destination is not a directory.'
   [ -f "$release/Cress.AppImage" ] && [ -f "$release/icon.png" ] || fail 'Existing release is incomplete; remove it manually before retrying.'
