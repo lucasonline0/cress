@@ -12,6 +12,7 @@ export function Onboarding({ preferences, change }: { preferences: Preferences; 
       <div className="brand"><Mascot/><b>cress.</b></div>
       <div className={`steps steps-${step}`} aria-hidden="true"><i/><i/></div>
       {step === 'name' ? <form className="onboarding-step" key="name" onSubmit={next}>
+        <p>Hi, I’m Cressy.</p>
         <h1>What should we call you?</h1>
         <label className="field">Your name<input autoFocus value={preferences.name} maxLength={60} placeholder="Type a name"
           onChange={event => change({ name: event.target.value })}/></label>

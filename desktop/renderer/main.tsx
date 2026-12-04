@@ -301,7 +301,7 @@ function App() {
       <div className="main-content" ref={contentRef}>
         {!project && <div className="welcome"><Mascot/>
           <h1>Explore authorization in your code</h1>
-          <p>Open a project folder to inspect routes and access declarations on this device.</p>
+          <p>I’m Cressy. Open a project folder to inspect routes and access declarations on this device.</p>
           <div className="actions"><button className="primary" disabled={opening} onClick={() => void open()}>Open project</button></div>
           {recent.length > 0 && <section className="recent" aria-label="Recent projects"><h2>Recent projects</h2>
             {recent.map((path, index) => <button key={path} className={`recent-project stagger-${index}`} disabled={busy} onClick={() => requestOpen(path)}>
