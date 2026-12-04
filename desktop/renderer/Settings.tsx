@@ -16,8 +16,8 @@ function Choice<T extends string>({ label, options, value, select }: { label: st
     <button type="button" key={option} aria-pressed={value === option} onClick={() => select(option)}>{options[option]}</button>)}</div>;
 }
 
-export function Settings({ preferences, change, close, clearRecent }: {
-  preferences: Preferences; change: Change; close: () => void; clearRecent: () => Promise<void>;
+export function Settings({ preferences, change, close, clearRecent, showNews }: {
+  preferences: Preferences; change: Change; close: () => void; clearRecent: () => Promise<void>; showNews: () => void;
 }) {
   const [section, setSection] = useState<Section>('general');
   const [version, setVersion] = useState('');
@@ -53,6 +53,7 @@ export function Settings({ preferences, change, close, clearRecent }: {
         {section === 'about' && <>
           <Row title="Installed version"><span>{version || '…'}</span></Row>
           <Row title="Updates" hint="Cress checks official GitHub Releases. A download icon appears when a newer release exists."/>
+          <Row title="What’s new" hint="What changed in this version."><button type="button" onClick={showNews}>Show</button></Row>
           <Row title="License"><span>MIT</span></Row>
         </>}
       </div>

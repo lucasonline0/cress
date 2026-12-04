@@ -22,10 +22,11 @@ export interface Preferences {
   density: keyof typeof densities;
   animations: boolean;
   onboarded: boolean;
+  seenVersion: string;
 }
 
 export const defaultPreferences: Preferences = {
-  name: '', theme: 'system', accent: 'theme', corners: 'soft', density: 'comfortable', animations: true, onboarded: false,
+  name: '', theme: 'system', accent: 'theme', corners: 'soft', density: 'comfortable', animations: true, onboarded: false, seenVersion: '',
 };
 
 const storageKey = 'cress.preferences';
@@ -43,7 +44,16 @@ export function parsePreferences(stored: string | null): Preferences {
     density: pick(densities, data.density, defaultPreferences.density),
     animations: data.animations !== false,
     onboarded: data.onboarded === true,
+    seenVersion: typeof data.seenVersion === 'string' ? data.seenVersion.slice(0, 20) : '',
   };
+}
+
+const newer = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true }) > 0;
+
+/** Releases (newest first) to announce. Someone who never saw the window gets only the latest one. */
+export function unseenReleases<T extends { version: string }>(releases: T[], seen: string, current: string): T[] {
+  const published = releases.filter(release => !newer(release.version, current));
+  return seen ? published.filter(release => newer(release.version, seen)) : published.slice(0, 1);
 }
 
 export function resolveTheme(theme: Theme, prefersDark: boolean): Exclude<Theme, 'system'> {

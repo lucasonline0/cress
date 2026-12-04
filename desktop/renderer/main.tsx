@@ -1,4 +1,6 @@
 import { Mascot } from './Mascot';
+import { version } from '../../package.json';
+import { releases, WhatsNew, type Release } from './WhatsNew';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProjectAnalysis, ProjectRoute } from '../../src/multiframework/project';
@@ -9,7 +11,7 @@ import './theme.css';
 import { Onboarding } from './Onboarding';
 import { Settings } from './Settings';
 import { Palette, type Command } from './Palette';
-import { applyPreferences, loadPreferences, type Preferences } from './preferences';
+import { applyPreferences, loadPreferences, type Preferences, unseenReleases } from './preferences';
 import { Icon, Modal, PageHeader, pages, type View } from './UI';
 import { Explorer, emptyFilters, type RouteFilters } from './Explorer';
 import { Studio } from './Studio';
@@ -249,6 +251,7 @@ function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+  const [reopenedNews, setReopenedNews] = useState<Release[]>();
   const commands: Command[] = [
     ...(result ? (Object.keys(pages) as View[]).map(page => ({ label: pages[page], kind: 'Page', run: () => navigate(page) })) : []),
     { label: 'Open project', kind: 'Action', run: () => requestOpen() },
@@ -257,7 +260,10 @@ function App() {
     ...(result && !busy ? result.routes.map(route => ({ label: `${route.method} ${route.path ?? 'Unresolved path'}`, kind: 'Route', run: () => inspectRoute(route) })) : []),
   ];
   const updateIndicator = <UpdateIndicator info={updateInfo} progress={updateProgress} working={updateWorking} onClick={() => void handleUpdate()}/>;
-  if (!preferences.onboarded) return <Onboarding preferences={preferences} change={change}/>;
+  // A fresh install has nothing to announce, so finishing onboarding marks this version as seen.
+  if (!preferences.onboarded) return <Onboarding preferences={preferences} change={patch => change(patch.onboarded ? { ...patch, seenVersion: version } : patch)}/>;
+  const unseen = unseenReleases(releases, preferences.seenVersion, version);
+  const news = reopenedNews ?? unseen;
   return <div className="app">
     <aside className={rail ? 'sidebar rail' : 'sidebar'}>
       <div className="side-header">
@@ -275,7 +281,6 @@ function App() {
         </button>)}
       </nav>}
       <div className="side-footer">
-        {updateIndicator}
         {(project || recent.length > 0) && <div className="switcher" onKeyDown={event => {
           if (event.key !== 'Escape' || !switcherOpen) return;
           setSwitcherOpen(false);
@@ -298,6 +303,7 @@ function App() {
       </div>
     </aside>
     <main>
+      <div className="topbar">{updateIndicator}</div>
       <div className="main-content" ref={contentRef}>
         {!project && <div className="welcome"><Mascot/>
           <h1>Explore authorization in your code</h1>
@@ -337,7 +343,9 @@ function App() {
             <button autoFocus onClick={() => setSwitchConfirm(undefined)}>Cancel</button>
             <button className="danger-button" onClick={() => { const target = switchConfirm.recent; setSwitchConfirm(undefined); void open(target); }}>Discard and switch</button>
           </div></Modal>}
+        {news.length > 0 && !settingsOpen && <WhatsNew shown={news} close={() => { setReopenedNews(undefined); change({ seenVersion: version }); }}/>}
         {settingsOpen && <Settings preferences={preferences} change={change} close={() => setSettingsOpen(false)}
+          showNews={() => { setSettingsOpen(false); setReopenedNews(unseenReleases(releases, '', version)); }}
           clearRecent={async () => { await window.cress.clearRecent(); setRecent([]); }}/>}
         {paletteOpen && <Palette commands={commands} close={() => setPaletteOpen(false)}/>}
       </div>

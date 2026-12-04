@@ -1,4 +1,8 @@
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
@@ -6,6 +10,7 @@ const updates = require('../desktop/main/updates.cjs') as {
   compareVersions(a: string, b: string): number;
   parseManifest(value: string): { status: string; version: string; url: string; sha256: string };
   downloadPercent(received: number, total: number | null): number | null;
+  restartAfterExit(launcher: string, pid: number, env: Record<string, string | undefined>): void;
 };
 const manifest = [
   'status=ready',
@@ -37,5 +42,22 @@ describe('desktop update integrity', () => {
     expect(() => updates.parseManifest(manifest + '\nversion=99.0.0')).toThrow();
     expect(() => updates.parseManifest(manifest.replace('a'.repeat(64), 'xyz'))).toThrow();
     expect(() => updates.parseManifest(manifest.replace('status=ready', 'status=pending'))).toThrow();
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('restart after an update', () => {
+  it('starts the launcher only after the old app exits, without its AppImage environment or sandbox flag', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'cress-restart-'));
+    const launcher = join(directory, 'launcher');
+    const result = join(directory, 'result');
+    writeFileSync(launcher, `#!/bin/sh\nprintf '%s|%s|%s' "\${APPDIR-unset}" "\${APPIMAGE-unset}" "$CRESS_KEEP" > '${result}.tmp' && mv '${result}.tmp' '${result}'\n`, { mode: 0o755 });
+    const old = spawn('sleep', ['1']);
+    updates.restartAfterExit(launcher, old.pid!, { PATH: process.env.PATH, APPDIR: '/tmp/.mount_old', APPIMAGE: '/old.AppImage', CRESS_KEEP: 'yes' });
+    await new Promise(resolve => setTimeout(resolve, 400));
+    expect(existsSync(result)).toBe(false);
+    await new Promise(resolve => old.once('exit', resolve));
+    for (let tries = 0; tries < 50 && !existsSync(result); tries++) await new Promise(resolve => setTimeout(resolve, 100));
+    expect(readFileSync(result, 'utf8')).toBe('unset|unset|yes');
+    rmSync(directory, { recursive: true, force: true });
   });
 });

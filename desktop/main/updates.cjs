@@ -168,6 +168,14 @@ function installScript(mainDirectory, manifestFile, appImageFile) {
     });
   });
 }
+// Not app.relaunch(): Electron starts that child with "no new privileges", so the setuid fusermount an
+// AppImage needs is refused and the app never comes back. A plain child waits for this process instead.
+function restartAfterExit(launcher, pid = process.pid, env = process.env) {
+  const clean = { ...env };
+  for (const name of ['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD', 'APPIMAGE_EXTRACT_AND_RUN', 'CRESS_UPDATER_MANIFEST_FILE', 'CRESS_UPDATER_APPIMAGE_FILE']) delete clean[name];
+  spawn('/bin/sh', ['-c', 'while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec "$2"', 'cress-restart', String(pid), launcher],
+    { detached: true, stdio: 'ignore', cwd: os.homedir(), env: clean }).unref();
+}
 function createUpdater({ app, dialog, shell, getWindow, isBusy, mainDirectory }) {
   let installing = false;
   const send = payload => {
@@ -224,7 +232,7 @@ function createUpdater({ app, dialog, shell, getWindow, isBusy, mainDirectory })
       const launcher = path.join(os.homedir(), '.local', 'opt', 'cress', 'cress-desktop');
       if (!fs.statSync(launcher).isFile()) throw new Error('The updated launcher was not found');
       send({ phase: 'restarting', percent: 100 });
-      app.relaunch({ execPath: launcher, args: [] });
+      restartAfterExit(launcher);
       app.quit();
       return { status: 'restarting' };
     } catch (error) {
@@ -241,4 +249,4 @@ function createUpdater({ app, dialog, shell, getWindow, isBusy, mainDirectory })
   }
   return { check, install };
 }
-module.exports = { createUpdater, compareVersions, parseManifest, downloadPercent };
+module.exports = { createUpdater, compareVersions, parseManifest, downloadPercent, restartAfterExit };

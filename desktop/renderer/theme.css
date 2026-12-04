@@ -90,6 +90,9 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); }
 .rail .side-button span, .rail .side-button kbd, .rail .user .avatar, .rail .user-name { display: none; }
 .rail .user { justify-content: center; }
 
+.topbar { position: sticky; top: 0; z-index: 4; display: flex; justify-content: flex-end; padding: 10px 14px 0; }
+.topbar:empty { display: none; }
+
 /* Overview and welcome */
 .greeting { margin: -12px 0 16px; }
 .route-states svg { width: 100%; height: 12px; border-radius: 4px; background: var(--selection); }
@@ -171,6 +174,32 @@ kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); }
 .palette li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 12px; border-radius: var(--radius); cursor: pointer; overflow-wrap: anywhere; }
 .palette li[aria-selected="true"] { background: var(--selection); }
 .palette p { padding: 0 20px; }
+
+/* What's new */
+.dialog.whats-new { width: min(760px, calc(100% - 32px)); }
+.whats-new > h2 { padding-right: 28px; }
+.news { max-height: min(540px, calc(100vh - 210px)); overflow-y: auto; overflow-x: hidden; padding-right: 8px; }
+.carousel { margin: 0; }
+.stage { position: relative; height: 250px; perspective: 900px; overflow: hidden; }
+.card { position: absolute; top: 20px; left: 50%; width: 370px; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--border); border-radius: var(--panel-radius); background: var(--surface); box-shadow: 0 14px 34px rgb(0 0 0 / .35); transition: transform .55s var(--ease), opacity .55s, filter .55s; }
+.card.at0 { z-index: 3; transform: translateX(-50%); }
+.card.at-1 { z-index: 2; transform: translateX(-97%) scale(.74) rotateY(32deg); filter: brightness(.65); cursor: pointer; }
+.card.at1 { z-index: 2; transform: translateX(-3%) scale(.74) rotateY(-32deg); filter: brightness(.65); cursor: pointer; }
+.card.at-2 { z-index: 1; transform: translateX(-123%) scale(.55) rotateY(40deg); filter: brightness(.4); cursor: pointer; }
+.card.at2 { z-index: 1; transform: translateX(23%) scale(.55) rotateY(-40deg); filter: brightness(.4); cursor: pointer; }
+.carousel figcaption { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 12px; color: var(--muted); }
+.carousel figcaption span { min-width: 190px; text-align: center; }
+.carousel figcaption strong { color: var(--text); margin-right: 6px; }
+.carousel figcaption button { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; }
+.news .news-intro { margin: 18px 0 4px; font-size: 15px; color: var(--text); }
+.news section { border-top: 1px solid var(--border); margin-top: 16px; }
+.news h3 { margin: 16px 0 4px; font-size: 16px; letter-spacing: -.02em; }
+.news section p { margin: 0 0 8px; }
+.news ul { margin: 0; padding-left: 18px; line-height: 1.6; color: var(--muted-strong); }
+.news li + li { margin-top: 4px; }
+.news-footer { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.news-footer .mascot { width: 24px; height: 36px; }
+.news-footer span { flex: 1; font-size: 12px; color: var(--muted); }
 
 /* Density */
 :root[data-density="compact"] .route-list .route { padding-block: 5px; }
