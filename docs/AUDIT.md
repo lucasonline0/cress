@@ -50,3 +50,28 @@ Known limits, shown as such by the product:
 - Middleware unrelated to access (`cors`, body parsers) is listed as a declaration; Cress does not infer purpose.
 - Sibling comparison relies on names. A custom guard with an unusual name is not compared.
 
+## Desktop
+
+| Function | Evidence | Result |
+| --- | --- | --- |
+| Onboarding (name, theme) | Smoke | ok |
+| Open, recent, add and switch projects | Smoke | ok |
+| Clear recent list | Extra script | ok |
+| Search (Ctrl K) and keyboard route selection | Smoke | ok |
+| Overview: counts, shortcuts, applications, export scan JSON, rescan | Smoke and extra script | ok |
+| Support notice (partial or not read) | Smoke | ok (new) |
+| Access Explorer: search, filters, clear filters, details, hand-offs | Smoke and extra script | ok |
+| Authorization Review, Git changes: compare, filters, exports, empty and error states | Smoke and extra script | ok |
+| Lockfile tab: empty, confirm, cancel writes nothing, clean, differences, root causes, invalid lock | Smoke | ok (new) |
+| Sibling routes tab | Smoke | ok (new); `requireUser`-style names were missed, fixed |
+| Access Matrix: create, rename, remove profile; conditions; save; delete route policy | Smoke and extra script | ok |
+| Test Studio: runner, scenarios, template | Smoke | ok |
+| Test Studio: role tests (empty, generated, export) | Smoke | ok (new) |
+| Coverage & Drift: coverage, OpenAPI import and source, recalculate, export | Smoke and extra script | ok |
+| Exports inside the analyzed project are refused | Extra script | ok |
+| Settings: sections, theme, accent, corners, density, animations | Smoke and extra script | ok |
+| Sidebar collapse, 760×540 window | Smoke and extra script | ok |
+| What's new window | Smoke | ok |
+| Update indicator | Smoke with a stand-in update check; installer covered by `test/install/install.test.sh` | ok; a real update between two releases was **not verified** |
+| `project:example` bridge call | No control in the interface calls it and the packaged app lacks the folder | pointless: removal proposed, awaiting approval |
+
