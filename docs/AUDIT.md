@@ -75,3 +75,18 @@ Known limits, shown as such by the product:
 | Update indicator | Smoke with a stand-in update check; installer covered by `test/install/install.test.sh` | ok; a real update between two releases was **not verified** |
 | `project:example` bridge call | No control in the interface calls it and the packaged app lacks the folder | pointless: removal proposed, awaiting approval |
 
+## Website
+
+| Item | Evidence | Result |
+| --- | --- | --- |
+| Header, footer and in-page links | All targets exist; GitHub, README, LICENSE, releases return 200 | ok |
+| Install command and Copy | Published `install.sh` is identical to the repository copy | ok |
+| Release manifest | Version 0.9.0 and SHA-256 match the GitHub release asset digest | ok |
+| "Unsigned Windows and macOS builds" | The v0.9.0 release has an `.exe` and a mac `.zip` | ok (files present; running them **not verified**) |
+| "21 frameworks" | 21 names listed, 21 adapters; 9 exercised on real repositories | ok |
+| Removed-declaration illustration and route story | Matches app behavior; illustrative sample code | ok |
+| App screenshot | Loads; sample project | ok (predates the partial support notice) |
+| 375 px layout | No horizontal overflow | ok |
+| Mascot without WebGL | Falls back to the SVG | ok; the 3D rendering was **not verified** |
+| `design-qa.md` | Records visual verification as blocked | stale internal note, not published |
+
