@@ -6,6 +6,9 @@ import { loadMatrix, saveMatrix } from '../../src/multiframework/matrix-store.js
 import { coverage, compareOpenApi, generateTest } from '../../src/multiframework/experience.js';
 import { detectTestRunners } from '../../src/multiframework/test-runner.js';
 import { compareProject } from '../../src/multiframework/project-diff.js';
+import { lockStatus } from '../../src/multiframework/check.js';
+import { createLock, readLock, writeLock } from '../../src/multiframework/lock.js';
+import { generateRoleTests } from '../../src/multiframework/role-tests.js';
 try {
   const data = workerData as { project: string; analysis?: ProjectAnalysis; base?: string; operation?: string; matrix?: unknown; openapi?: string; openapiFile?: string; routeIndex?: number; scenarios?: import('../../src/multiframework/experience.js').TestScenario[]; runner?: import('../../src/multiframework/experience.js').TestRunner };
   if (data.operation === 'gitRefs') {
@@ -14,6 +17,18 @@ try {
     });
     const names = refs.status === 0 ? refs.stdout.trim().split('\n').filter(Boolean) : [];
     parentPort?.postMessage({ result: names });
+  }
+  else if (data.operation === 'lockStatus') parentPort?.postMessage({ result: lockStatus(data.project) });
+  else if (data.operation === 'writeLock') {
+    const analysis = analyzeProject(data.project);
+    if (!analysis.applications.length) throw new Error('No supported API framework was detected; no lock was written.');
+    writeLock(data.project, createLock(analysis));
+    parentPort?.postMessage({ result: lockStatus(data.project) });
+  }
+  else if (data.operation === 'roleTests') {
+    const lock = readLock(data.project);
+    if (!lock) throw new Error('Write cress.lock first, in Authorization Review.');
+    parentPort?.postMessage({ result: generateRoleTests(lock, loadMatrix(data.project)) });
   }
   else if (data.operation === 'loadMatrix') parentPort?.postMessage({ result: loadMatrix(data.project) });
   else if (data.operation === 'saveMatrix') parentPort?.postMessage({ result: saveMatrix(data.project, data.matrix) });
