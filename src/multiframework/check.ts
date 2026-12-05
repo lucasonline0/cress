@@ -38,6 +38,24 @@ export function checkProject(inputPath: string, base?: string): CheckResult {
   };
 }
 
+export interface LockStatus {
+  present: boolean;
+  /** Why an existing lock could not be compared. */
+  error?: string;
+  changes: LockChange[]; causes: RootCause[]; anomalies: SiblingAnomaly[]; support: SupportNotice[]; routes: number; limits: string;
+}
+/** Everything the lock views need, including when there is no lock yet. Reads only. */
+export function lockStatus(inputPath: string): LockStatus {
+  const analysis = analyzeProject(inputPath); const current = createLock(analysis);
+  const status: LockStatus = { present: false, changes: [], causes: [], anomalies: siblingAnomalies(analysis), support: analysis.support, routes: analysis.routes.length, limits: LIMITS };
+  try {
+    const locked = readLock(inputPath);
+    if (!locked) return status;
+    const changes = compareLock(locked, current);
+    return { ...status, present: true, changes, causes: rootCauses(inputPath, lockCommit(inputPath), changes, current) };
+  } catch (error) { return { ...status, present: true, error: error instanceof Error ? error.message : String(error) }; }
+}
+
 const route = (method: string, path: string | null) => `${method} ${path ?? '<unresolved>'}`;
 const changeLine = (c: LockChange) => `${c.type} ${c.application} ${c.method === 'GLOBAL' ? 'GLOBAL' : route(c.method, c.path)}${c.previousPath !== undefined ? ` (was ${c.previousPath ?? '<unresolved>'})` : ''}${c.previousHandler ? ` (handler was ${c.previousHandler})` : ''}${c.guard ? ` ${c.guard.expression}` : ''} [${c.file}]`;
 const headline: Record<CheckResult['status'], string> = { PASS: 'No differences that require review were observed.', REVIEW_REQUIRED: 'Review required.', UNKNOWN: 'Evidence unknown: part of this project was not read.' };
