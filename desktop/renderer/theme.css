@@ -284,3 +284,11 @@ body, .sidebar, .panel, .explorer, .summary-item { transition: background-color 
   .sidebar nav { margin-top: 4px; gap: 2px; }
   .sidebar nav button { height: 36px; min-height: 36px; }
 }
+@media (max-height: 600px) {
+  .nav-indicator { height: 36px; }
+  .nav-indicator[data-index="1"] { transform: translateY(38px); }
+  .nav-indicator[data-index="2"] { transform: translateY(76px); }
+  .nav-indicator[data-index="3"] { transform: translateY(114px); }
+  .nav-indicator[data-index="4"] { transform: translateY(152px); }
+  .nav-indicator[data-index="5"] { transform: translateY(190px); }
+}
