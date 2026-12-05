@@ -139,6 +139,8 @@ input::placeholder { color: var(--muted); }
 .declaration { border-top: 1px solid var(--border); padding: 16px 0; }
 .declaration b { font-size: 12px; }
 .declaration p { margin: 6px 0 10px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.declaration.finding p { font-family: inherit; font-size: 13px; }
+.declaration.finding h3 { margin: 10px 0 0; font-size: 14px; }
 .error { margin: 22px 0; padding: 15px 18px; border: 1px solid var(--danger); border-radius: 8px; color: var(--danger); }
 .welcome { max-width: 670px; margin: max(11vh, 45px) auto; text-align: center; }
 .welcome .mascot { width: 92px; height: 136px; }
@@ -306,3 +308,11 @@ input::placeholder { color: var(--muted); }
 }
 
 .matrix-route strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-tabs { margin-bottom: 14px; flex-wrap: wrap; }
+.lock-actions { margin-bottom: 14px; }
+.lock-changes { margin: 0; padding: 0; list-style: none; }
+.lock-changes li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.lock-changes small { flex-basis: 100%; color: var(--muted); }
+.role-tests pre { max-height: 320px; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); font-size: 12px; }
+.panel h3 code, .declaration code { overflow-wrap: anywhere; }
+.role-tests { grid-column: 1 / -1; }
