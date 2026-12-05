@@ -43,6 +43,9 @@ export function lockCommit(root: string): string | null {
   return git(root, 'log', '-n1', '--format=%H', '--', LOCK_FILE)?.trim() || null;
 }
 
+/** cress.lock as it was committed, or null. */
+export const committedLock = (root: string, revision: string): string | null => git(root, 'show', `${revision}:./${LOCK_FILE}`);
+
 /** Group declaration changes that share one origin, so one edit reads as one finding. */
 export function rootCauses(root: string, since: string | null, changes: LockChange[], current: Lock): RootCause[] {
   const groups = new Map<string, RootCause>();
