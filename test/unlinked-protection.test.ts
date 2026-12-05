@@ -91,3 +91,59 @@ describe('what is not a removed protection', () => {
     expect(result.removals.map(r => r.method)).toEqual(['GET']);
   });
 });
+
+const mani = { cs: { 'a.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>' }, php: { 'composer.json': '{"require":{"laravel/framework":"11"}}' },
+  py: { 'requirements.txt': 'django\n' }, rb: { 'Gemfile': "gem 'rails'\n" }, js: { 'package.json': json('express') }, java: { 'pom.xml': pom },
+  rs: { 'Cargo.toml': '[dependencies]\naxum = "0.7"\n' }, go: { 'go.mod': 'module x\nrequire github.com/gin-gonic/gin v1.0.0\n' } };
+const removedBy = (manifest: Record<string, string>, name: string, before: string, after: string) => repo({ ...manifest, [name]: before }).check({ [name]: after }).removals;
+
+describe('review: removals that still passed', () => {
+  it.each<[string, Record<string, string>, string, string, string]>([
+    ['guard moved to another method', mani.java, 'src/main/java/C.java', 'class C {\n @PreAuthorize("x")\n void del() {}\n void n() {}\n}\n', 'class C {\n void del() {}\n @PreAuthorize("x")\n void n() {}\n}\n'],
+    ['second C# attribute', mani.cs, 'A.cs', 'class A {\n [Obsolete, Authorize]\n void X() {}\n}\n', 'class A {\n [Obsolete]\n void X() {}\n}\n'],
+    ['stacked C# attribute', mani.cs, 'A.cs', 'class A {\n [Obsolete][Authorize]\n void X() {}\n}\n', 'class A {\n [Obsolete]\n void X() {}\n}\n'],
+    ['AuthorizeAttribute', mani.cs, 'A.cs', 'class A {\n [AuthorizeAttribute]\n void X() {}\n}\n', 'class A {\n void X() {}\n}\n'],
+    ['second PHP attribute', mani.php, 'a.php', "<?php\n#[Foo, IsGranted('A')]\nfunction x() {}\n", '<?php\n#[Foo]\nfunction x() {}\n'],
+    ['qualified PHP attribute', mani.php, 'a.php', "<?php\n#[\\Sensio\\IsGranted('A')]\nfunction x() {}\n", '<?php\nfunction x() {}\n'],
+    ['mixin', mani.py, 'a.py', 'class V(LoginRequiredMixin, View):\n    pass\n', 'class V(View):\n    pass\n'],
+    ['method_decorator', mani.py, 'a.py', "@method_decorator(login_required, name='dispatch')\nclass V: pass\n", 'class V: pass\n'],
+    ['wrapped view', mani.py, 'a.py', "p = path('a', login_required(views.a))\n", "p = path('a', views.a)\n"],
+    ['DRF permission in a list', mani.py, 'a.py', 'permission_classes = [HasScope("a"),\n    IsAdminUser,\n]\n', 'permission_classes = [HasScope("a"),\n]\n'],
+    ['DRF get_permissions', mani.py, 'a.py', 'def get_permissions(self):\n    return [IsAdminUser()]\n', 'def get_permissions(self):\n    return []\n'],
+    ['middleware array', mani.php, 'a.php', "<?php\n$this->middleware(['web', 'auth']);\n", "<?php\n$this->middleware(['web']);\n"],
+    ['Gate::authorize', mani.php, 'a.php', "<?php\nGate::authorize('x');\n", '<?php\n'],
+    ['denyAccessUnlessGranted', mani.php, 'a.php', "<?php\n$this->denyAccessUnlessGranted('A');\n", '<?php\n'],
+    ['second before_action symbol', mani.rb, 'a.rb', 'before_action :set_x, :require_login\n', 'before_action :set_x\n'],
+    ['before_action with parentheses', mani.rb, 'a.rb', 'before_action(:require_login)\n', '\n'],
+    ['before_action narrowed', mani.rb, 'a.rb', 'before_action :require_login, only: [:destroy, :update]\n', 'before_action :require_login, only: [:update]\n'],
+    ['fastify.authenticate', mani.js, 'a.js', 'x({ preHandler: [fastify.authenticate] });\n', 'x({ preHandler: [] });\n'],
+    ['Rack use', mani.rb, 'a.rb', 'use AuthMiddleware\n', '\n'],
+    ['JS use(', mani.js, 'a.js', '  use(requireAuth);\n', '\n'],
+    ['production folder named spec', mani.java, 'src/main/java/x/spec/C.java', '@PreAuthorize("x")\nclass C {}\n', 'class C {}\n'],
+    ['production class ending in Test', mani.java, 'src/main/java/x/LoadTest.java', '@PreAuthorize("x")\nclass LoadTest {}\n', 'class LoadTest {}\n'],
+    ['ternary', mani.js, 'a.js', 'register(x ? requireAuth : noop);\n', 'register(x ? noop : noop);\n'],
+    ['Rust lifetimes', mani.rs, 'src/a.rs', "fn b<'a>(r: R) { r.layer(RequireAuthorizationLayer::new()).with::<'a>() }\n", "fn b<'a>(r: R) { r.with::<'a>() }\n"],
+    ['regex with a backtick', mani.js, 'a.js', 'const r = /`/;\nuse(requireAuth);\nconst s = `t`;\n', 'const r = /`/;\nconst s = `t`;\n'],
+    ['Kotlin', mani.java, 'src/main/kotlin/C.kt', '@PreAuthorize("x")\nclass C\n', 'class C\n'],
+  ])('fails: %s', (_, manifest, name, before, after) => {
+    expect(removedBy(manifest, name, before, after).map(r => r.type)).toContain('DECLARATION_REMOVED');
+  });
+
+  it.each<[string, Record<string, string>, string, string]>([
+    ['destructured require', mani.js, 'a.js', 'const { requireAuth } = require("./auth");\n'],
+    ['Java method definition', mani.java, 'src/main/java/C.java', 'class C {\n public boolean isAuthenticated() { return true; }\n}\n'],
+    ['Go method definition', mani.go, 'a.go', 'package a\nfunc (s *S) requireAuth() {}\n'],
+    ['React state', mani.js, 'a.tsx', 'const [isAuthenticated, set] = useState(false);\n'],
+  ])('stays quiet: %s', (_, manifest, name, before) => {
+    expect(removedBy(manifest, name, before, '\n')).toEqual([]);
+  });
+
+  it('an unbalanced parenthesis in a regex does not capture the rest of the file', () => {
+    expect(removedBy(mani.js, 'a.js', 'isAuthorized(/\\(\\(/);\nlet a = 1;\n', 'isAuthorized(/\\(\\(/);\nlet a = 2;\n')).toEqual([]);
+  });
+
+  it('marks protections outside every application as partially read', () => {
+    const result = repo({ 'api/pom.xml': pom, 'api/src/main/java/R.java': root, 'shared/src/main/java/C.java': '@PreAuthorize("x")\nclass C {}\n' }).check();
+    expect(result.support.flatMap(n => n.reasons).join(' ')).toContain('shared/src/main/java/C.java');
+  });
+});

@@ -14,7 +14,10 @@ export function supportNotices(analysis: Pick<ProjectAnalysis, 'applications' | 
   const ownerOf = (warning: string) => roots.find(root => root !== '.' && (warning.startsWith(`${root}/`) || warning.startsWith(`${root}:`))) ?? (roots.includes('.') ? '.' : roots.length === 1 ? roots[0] : undefined);
   const gaps = analysis.warnings.filter(warning => coverageGap.test(warning) && !generic.test(warning));
   const rootOf = (file: string) => roots.find(root => root === '.' || file.startsWith(`${root}/`));
-  return analysis.applications.flatMap(({ framework, root }, index) => {
+  // Source outside every application is still source nobody read.
+  const orphans = unlinked.filter(u => rootOf(u.file) === undefined);
+  const outside: SupportNotice[] = orphans.length ? [{ application: '.', framework: null, level: 'partial', reasons: [`${orphans.length} protection(s) or controller(s) outside every detected application: ${orphans.slice(0, 3).map(u => u.file).join(', ')}.`] }] : [];
+  return [...outside, ...analysis.applications.flatMap(({ framework, root }, index) => {
     // A file is counted once, for the first application at its root.
     const mine = analysis.applications.findIndex(a => a.root === root) === index ? unlinked.filter(u => rootOf(u.file) === root) : [];
     const protections = mine.filter(u => u.kind === 'protection'); const controllers = mine.filter(u => u.kind === 'controller');
@@ -30,5 +33,5 @@ export function supportNotices(analysis: Pick<ProjectAnalysis, 'applications' | 
       ...gaps.filter(warning => ownerOf(warning) === root || warning.startsWith('Skipped symbolic link')),
     ];
     return reasons.length ? [{ application: root, framework, level: routes.length ? 'partial' as const : 'none' as const, reasons }] : [];
-  });
+  })];
 }

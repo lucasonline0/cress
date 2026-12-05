@@ -127,7 +127,7 @@ function sourceRemovals(before: ProjectAnalysis, after: ProjectAnalysis): Found[
   const base = findProtections(sourcesOf(before), before); const head = findProtections(sourcesOf(after), after);
   return removedProtections(base, head).map(p => ({
     removal: { type: 'DECLARATION_REMOVED', application: '.', framework: '', method: 'SOURCE', path: p.file, declaration: redact(p.text), file: p.file },
-    key: JSON.stringify(['PROTECTION_REMOVED', p.file, p.name, redact(p.text)]),
+    key: JSON.stringify(['PROTECTION_REMOVED', p.file, p.name, redact(p.text), p.anchor]),
   }));
 }
 

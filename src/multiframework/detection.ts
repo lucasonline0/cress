@@ -6,7 +6,7 @@ export type { Framework };
 export interface Application { framework: Framework; root: string }
 export interface ProjectFile { file: string; content: string }
 export const ignoredDirectories = new Set(['node_modules', '.git', '.next', 'dist', 'build', 'coverage', 'vendor', 'target', 'obj', 'venv', '.venv', '__pycache__', 'site-packages']);
-const sourceFile = /\.(?:ts|tsx|js|jsx|mjs|cjs|go|py|java|cs|php|rb|rs)$/;
+const sourceFile = /\.(?:ts|tsx|js|jsx|mjs|cjs|go|py|java|kt|cs|php|rb|rs)$/;
 const manifestFile = /^(?:package\.json|go\.mod|pyproject\.toml|Pipfile|requirements[\w.-]*\.txt|pom\.xml|build\.gradle(?:\.kts)?|composer\.json|Gemfile|Cargo\.toml)$|\.csproj$/;
 export function isProjectFile(file: string): boolean {
   const parts = file.replaceAll('\\', '/').split('/');
