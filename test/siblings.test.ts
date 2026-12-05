@@ -20,4 +20,9 @@ app.delete("/api/users/:id", c); app.patch("/api/users/:id", requireAdmin, d); a
     expect(found('app.post("/a", requireAdmin, x); app.post("/a/1", y); app.post("/a/2", z);')).toEqual([]);
     expect(found('app.post("/a", cors(), x); app.post("/a/1", cors(), y); app.post("/a/2", z);')).toEqual([]);
   });
+  it('recognizes common require and ensure guard names, but not data-layer calls', () => {
+    for (const name of ['requireUser', 'requireSession', 'ensureAuthenticated', 'ensureLoggedIn', 'login_required', 'protect'])
+      expect(found(`app.get("/a/1", ${name}, x); app.get("/a/2", ${name}, y); app.get("/a/3", z);`)).toEqual([`GET /a/3 ${name} 2/3`]);
+    expect(found('app.get("/a/1", requireJson, x); app.get("/a/2", requireJson, y); app.get("/a/3", z);')).toEqual([]);
+  });
 });
