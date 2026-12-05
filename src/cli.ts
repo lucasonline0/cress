@@ -27,7 +27,7 @@ function writeNewFile(file: string, content: string): void {
 }
 const program = new Command();
 program.exitOverride();
-program.name('cress').description('Inventory supported API authorization declarations locally.').version('0.9.0');
+program.name('cress').description('Inventory supported API authorization declarations locally.').version('0.10.0-beta.1');
 program.command('scan').description('Scan a directory for supported API declarations.')
   .argument('<path>', 'directory to scan')
   .option('--format <format>', 'output format: terminal or json', 'terminal')
