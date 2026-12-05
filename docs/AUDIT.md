@@ -12,3 +12,19 @@ No item is left **broken** or **misleading**.
 - Desktop: `npm run desktop:smoke` (real Electron under Xvfb, native dialogs answered by the test) plus a one-off script for the controls the smoke test does not touch. Screenshots of the new screens are in [screenshots/lockfile](screenshots/lockfile).
 - Website: production build of `cress-website` opened in a browser at 1024 px and 375 px, plus HTTP checks of its links and the published installer.
 
+## CLI
+
+| Function | Promise | Evidence | Result |
+| --- | --- | --- | --- |
+| `scan` (terminal, json) | Inventory routes and declarations | Real repositories; empty folder reports "Not read"; missing path exits 1 | fixed (route reading, see below) |
+| `diff --base` | Declaration changes against a Git revision | Exit 0 with 0 changes against HEAD; unknown ref exits 1 with the reason | ok |
+| `lock` | Write `cress.lock` | 9 repositories: written, byte-identical on a second run; refuses symlinks; no lock for an unsupported folder (exit 1) | ok (new) |
+| `check` (lock) | Exit 3 when the project differs from the lock | 9 repositories: clean exit 0, removed declaration exit 3 naming file and commit | ok (new) |
+| `check --base` | Policy review against a revision | Printed "No differences that require review" while listing removed declarations, and the Markdown comment hid them when the lock was updated in the same change | fixed; exit codes unchanged |
+| `check --format markdown` | Pull request comment | Test escapes source text; no verdict words | ok (new) |
+| `report` | Offline HTML comparison | Written; a second run refuses to overwrite (exit 1, raw `EEXIST` message) | ok |
+| `coverage [--openapi]` | Policy coverage and drift as JSON | With and without policies and an OpenAPI file | ok |
+| `generate-test` | Editable template | Generated for Express; templates are skipped and carry `TODO` markers for the app import and fixtures, by design | ok |
+| `role-tests` | `node:test` file per role, local only | Test runs it against a real local server; non-loopback hosts refused; missing roles exit 1 with the next step | ok (new) |
+| Exit codes | 0, 1, 2, 3 | Unknown command and bad options exited 1 instead of 2 | fixed |
+
