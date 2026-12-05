@@ -32,7 +32,7 @@ export function analyzeSpringSources(files: ProjectFile[]): RouteResult {
         const mapping = annotations.find(item => /^(?:Get|Post|Put|Patch|Delete|Request)Mapping$/.test(name(item)));
         if (!mapping) continue;
         const verb = name(mapping).replace('Mapping', '').toUpperCase();
-        const methods = verb !== 'REQUEST' ? [verb] : [...mapping.text().matchAll(/RequestMethod\.(\w+)/g)].map(match => match[1]!);
+        const methods = verb !== 'REQUEST' ? [verb] : [...(mapping.text().match(/\bmethod\s*=\s*(\{[^}]*\}|[\w.]+)/)?.[1] ?? '').matchAll(/\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE)\b/g)].map(match => match[1]!);
         const own = paths(mapping);
         if (!base || !own) warnings.push(`${file}:${line(mapping)}: dynamic route path requires review.`);
         const declarations = [...classDeclarations,
