@@ -105,6 +105,9 @@ app.whenReady().then(() => {
     if (!selected || selectDirectory(selected) !== selected) throw new Error('Select a project first');
     return runWorker({ project: selected, ...data });
   }
+  ipcMain.handle('lock:status', event => readExperience(event, { operation: 'lockStatus' }));
+  ipcMain.handle('lock:write', event => experience(event, { operation: 'writeLock' }));
+  ipcMain.handle('lock:roleTests', event => readExperience(event, { operation: 'roleTests' }));
   ipcMain.handle('experience:load', event => readExperience(event, { operation: 'loadMatrix' }));
   ipcMain.handle('experience:save', (event, matrix) => experience(event, { operation: 'saveMatrix', matrix }));
   ipcMain.handle('experience:coverage', (event, includeOpenApi) => {
@@ -126,7 +129,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('experience:source', event => { requireSender(event); if (!selected || !openApiSource) throw new Error('Import an OpenAPI document first'); return openApiSource; });
   ipcMain.handle('experience:export', async (event, content, extension) => {
-    requireSender(event); if (!selected || typeof content !== 'string' || content.length > 5 * 1024 * 1024 || !['json', 'html', 'ts', 'go', 'py', 'java', 'cs', 'php', 'rb', 'rs'].includes(extension)) throw new Error('Invalid export');
+    requireSender(event); if (!selected || typeof content !== 'string' || content.length > 5 * 1024 * 1024 || !['json', 'html', 'ts', 'go', 'py', 'java', 'cs', 'php', 'rb', 'rs', 'mjs'].includes(extension)) throw new Error('Invalid export');
     const result = await dialog.showSaveDialog(window, { defaultPath: `cress-export.${extension}`, filters: [{ name: extension.toUpperCase(), extensions: [extension] }], properties: ['showOverwriteConfirmation'] });
     if (result.canceled || !result.filePath) return false;
     const destination = path.resolve(fs.realpathSync(path.dirname(result.filePath)), path.basename(result.filePath));
