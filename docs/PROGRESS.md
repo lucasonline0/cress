@@ -32,11 +32,21 @@ The owner authorized commit, push, pull request, merge, tag and a pre-release, r
 - [ ] CI on the pull request: see the checks there
 - [ ] Merge and pre-release: blocked by the open high in AUDIT (finding 1 of the third review)
 
-## Waiting for the owner
-- Whether "the gate reads source, it does not run it" (third review, finding 1) is an accepted, documented limit. If it is, the pull request can be merged and 0.10.0-beta.1 released.
+## Fourth round (owner away for good)
+The owner accepted "the gate reads, it does not run" as a documented limit for 0.10.0-beta.1 only, and asked for merge and pre-release once everything is green.
+
+- [x] The limit is in every `check` output, the comment, the README and the release notes
+- [x] Review of the six unreviewed fixes; its five highs and M2, F1 fixed
+- [x] CI failed on macOS (bash 3.2 in the Action; no `127.0.0.2` in the tests); fixed, then green on Linux, macOS and Windows
+- [ ] Merge, pre-release, AppImage check
+
+CI was followed with `gh run watch`, because the owner asked for it to be followed to the end.
+
+## Left for the owner
+- Whether "reads, does not run" stays accepted after the beta.
+- Open items in AUDIT (M1, F2-F4, lows).
 - Whether to remove the unused `project:example` bridge call.
-- Whether this release gets a "What's new" entry.
-- The website is untouched; the stable installer stays at 0.9.0.
+- No "What's new" entry in this release, as asked. Website untouched; the stable installer stays at 0.9.0.
 
 ## Real repositories used (shallow clones, never executed)
 nestjs-realworld-example-app c1c2cc4 · node-express-realworld-example-app 30b68e1 · hono-open-api-starter 0d5f3bf · honojs/examples 3b0b628 · full-stack-fastapi-template a79cf1c · golang-gin-realworld-example-app de2be2a · flask-realworld-example-app 4b95fb2 · spring-boot-realworld-example-app ee17e31 · laravel-realworld-example-app e45c37c · rails-realworld-example-app a2ae4ff
