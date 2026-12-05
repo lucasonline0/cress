@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { testExtension } from './multiframework/catalog.js';
-import { Command } from 'commander';
+import { Command, CommanderError } from 'commander';
 import { analyzeProject } from './multiframework/project.js';
 import { compareProject } from './multiframework/project-diff.js';
 import { formatProject, formatProjectDiff } from './multiframework/format.js';
@@ -14,6 +14,7 @@ import { loadMatrix } from './multiframework/matrix-store.js';
 import { readFileSync } from 'node:fs';
 import { createProjectReport } from './multiframework/report.js';
 const program = new Command();
+program.exitOverride();
 program.name('cress').description('Inventory supported API authorization declarations locally.').version('0.9.0');
 program.command('scan').description('Scan a directory for supported API declarations.')
   .argument('<path>', 'directory to scan')
@@ -80,4 +81,8 @@ program.command('generate-test').description('Generate an editable authorization
     try { const analysis = analyzeProject(inputPath); const routes = analysis.routes.filter(r => r.application === options.application && r.framework === options.framework && r.method === options.method && r.path === options.route); if (routes.length !== 1) throw new Error('Route identity is missing or ambiguous.'); const route = routes[0]!; const entry = loadMatrix(inputPath).entries.find(e => e.application === route.application && e.framework === route.framework && e.method === route.method && e.path === route.path); const javascript = testExtension(route.framework) === 'ts'; const detected = !javascript ? [] : detectTestRunners(inputPath, route.application); const runner = options.runner ?? (detected.length === 1 ? detected[0] : !javascript ? 'jest' : undefined); if (runner !== 'jest' && runner !== 'vitest') throw new Error('Choose --runner jest or vitest when detection is ambiguous or unavailable.'); process.stdout.write(generateTest(route, [{ profile: 'Unauthenticated', access: 'deny' }, ...(entry?.expectations ?? [])], runner as TestRunner)); }
     catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
   });
-program.parse();
+try { program.parse(); } catch (error) {
+  if (!(error instanceof CommanderError)) throw error;
+  // Commander already printed the message. Help and version succeed; any other usage problem is exit 2.
+  process.exitCode = error.exitCode === 0 ? 0 : 2;
+}
