@@ -20,6 +20,9 @@ import { Review } from './Review';
 import { Overview } from './Overview';
 import { Experience } from './Experience';
 import type { Report } from './CoverageReport';
+import { Lockfile, Siblings } from './Lockfile';
+import type { LockStatus } from '../../src/multiframework/check';
+import type { RoleTests } from '../../src/multiframework/role-tests';
 import type { AccessMatrix, TestScenario, TestRunner } from '../../src/multiframework/experience';
 
 interface UpdateInfo { currentVersion: string; latestVersion?: string; available: boolean; supported: boolean; message?: string }
@@ -36,6 +39,9 @@ declare global {
       gitRefs(): Promise<string[]>;
       compare(base: string): Promise<{ diff: ProjectDiff; policies: PolicyResult[] }>;
       exportResult(kind: 'scan' | 'diff' | 'html'): Promise<boolean>;
+      lockStatus(): Promise<LockStatus>;
+      writeLock(): Promise<LockStatus>;
+      roleTests(): Promise<RoleTests>;
       loadMatrix(): Promise<AccessMatrix>;
       saveMatrix(matrix: AccessMatrix): Promise<AccessMatrix>;
       detectRunner(index: number): Promise<TestRunner[]>;
@@ -184,6 +190,7 @@ function App() {
       setFocusedRoute(undefined);
       setRouteFilters(emptyFilters);
       setDiff(null);
+      if (path !== project) setReviewTab('git');
       if (!matrixDirty || path !== project) setMatrix(undefined);
       setMatrixFailed(false);
     } catch (error) { setError(message(error)); }
@@ -209,6 +216,7 @@ function App() {
     finally { setOpening(false); }
   }
 
+  const [reviewTab, setReviewTab] = useState<'git' | 'lock' | 'siblings'>('git');
   const [coverageStart, setCoverageStart] = useState({ configured: false, drift: false });
   function navigate(page: View, filters: { framework?: string; application?: string; unresolved?: boolean; configured?: boolean; drift?: boolean } = {}) {
     if (page === view) return;
@@ -324,8 +332,16 @@ function App() {
           {view === 'overview' && <Overview key={scanVersion} name={preferences.name.trim().split(' ')[0] ?? ''} analysis={result} navigate={navigate} exportScan={() => void save('scan')}/>}
           {view === 'routes' && <Explorer key={scanVersion} analysis={result} initialFilters={routeFilters} initialRoute={focusedRoute}
             handoff={(page, route) => { setFocusedRoute(route); setView(page); }}/>}
-          {view === 'changes' && <Review diff={diff} policies={policies} loading={comparing || matrixSaving}
-            compare={compare} exportReview={kind => void save(kind)} openMatrix={() => navigate('matrix')}/>}
+          {view === 'changes' && <>
+            <div className="section-tabs review-tabs" role="group" aria-label="Authorization review">
+              {([['git', 'Git changes'], ['lock', 'Lockfile'], ['siblings', 'Sibling routes']] as const).map(([value, label]) =>
+                <button key={value} aria-pressed={reviewTab === value} onClick={() => setReviewTab(value)}>{label}</button>)}
+            </div>
+            {reviewTab === 'git' && <Review diff={diff} policies={policies} loading={comparing || matrixSaving}
+              compare={compare} exportReview={kind => void save(kind)} openMatrix={() => navigate('matrix')}/>}
+            {reviewTab === 'lock' && <Lockfile key={scanVersion}/>}
+            {reviewTab === 'siblings' && <Siblings key={scanVersion}/>}
+          </>}
           {view === 'matrix' && (matrix
             ? <Matrix key={scanVersion} analysis={result} matrix={matrix} focusedRoute={focusedRoute} dirty={matrixDirty} saving={matrixSaving}
               update={data => { setMatrix(data); setMatrixDirty(true); setNotice(''); }} save={() => void saveMatrix()} inspectRoute={inspectRoute}/>
