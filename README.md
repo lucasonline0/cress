@@ -162,7 +162,7 @@ Adding an opt-out exits `3` with `OPT_OUT_ADDED`. The built-in names are `Public
 
 Moving a protected route to another file also needs approval.
 
-**The gate reads source; it does not run it.** A protection that stays written but stops applying passes: a registration put behind `if (…)`, after a `return` or inside a function nobody calls, a guard name that now imports something else, or a guard whose body was changed. Review those changes yourself.
+**Cress reads source and does not run it.** A protection that stays written but stops applying passes: a registration put behind `if (…)`, after a `return` or inside a function nobody calls. A changed import of a guard (the same name now pointing to something else) and a changed guard body are not detected either. Review those changes yourself. Every `check` result and pull request comment says so, including a passing one.
 
 **Not detected:** a new route registered in a way Cress does not read. It never appears, so nothing compares it. An opt-out under a name that is not listed is not detected either, nor one in an ignored directory.
 
