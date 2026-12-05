@@ -1,6 +1,6 @@
 # Proposal: failing on removed checks, with explicit approval
 
-Status: **waiting for the owner**. Nothing here is implemented.
+Status: **approved and implemented** on 2026-12-05, with the owner's adjustments listed at the end. The CLI and the Action have it; the desktop app does not.
 
 ## Gate
 With `--base`, the reference is `cress.lock` **as it exists at the base** (or the base source when it has none), compared with the head source. The lock edited in the pull request is never the reference. Policies come from the base and the head `.cress.json` together, so deleting a policy does not drop it.
@@ -19,9 +19,8 @@ The author of a pull request can write the file. It records a decision; it does 
 
 Rejected: a pull request label (stays after new commits, does not work locally, GitHub only).
 
-## Needed first
-Declarations are truncated at about 157 characters before comparison, so an edit past that point is invisible (security finding 5). The gate must compare the full expression.
-
-## Open questions
-1. Should a removed **route** also need approval? Proposed: no.
-2. Should a partial read (a route that disappears because it could not be read) fail? Proposed: yes, as review required.
+## Owner's adjustments
+- The approval id is not derived from a secret: it hashes the redacted declaration.
+- Removing a route needs no approval, except when the same handler reappears with fewer declarations.
+- A partial read that makes a route disappear fails.
+- `UNKNOWN` in `check` does not exit 0.

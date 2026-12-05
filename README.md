@@ -140,7 +140,19 @@ Add a `.cress.json` at the project root. Policies match an exact framework, meth
 }
 ```
 
-Run `cress check . --base main`, or add `--format json` for machine-readable output. `PASS` means all declarations were observed, not that runtime access is proven. `REVIEW_REQUIRED` means an expected declaration observed at the baseline is no longer observed on the matching route. `UNKNOWN` means the route or declaration could not be established with sufficient coverage. Other authorization may exist. Exit codes: `0` for no policy or lock divergence (including unknowns), `3` when review is required, `1` for an analysis, Git or configuration error, and `2` for invalid command options. Route and declaration changes against `--base` are listed even when the exit code is `0`.
+Run `cress check . --base main`, or add `--format json` for machine-readable output. `PASS` means all declarations were observed, not that runtime access is proven. `REVIEW_REQUIRED` means an expected declaration observed at the baseline is no longer observed on the matching route. `UNKNOWN` means the route or declaration could not be established with sufficient coverage. Other authorization may exist. Exit codes: `0` only for `PASS`, `3` for `REVIEW_REQUIRED` or `UNKNOWN`, `1` for an analysis, Git or configuration error, and `2` for invalid command options. Other route and declaration changes against `--base` are listed even when the exit code is `0`.
+
+### Removed declarations
+
+With `--base`, `check` compares the head source with the base source and the base `cress.lock`, so updating or deleting the lock in the same change does not hide a removal. It exits `3` when a declaration is gone (a replaced or changed one counts; reordering does not), or when a route that was read at the base can no longer be read. Removing a whole route needs no approval, unless the same handler reappears with fewer declarations. Policies from the base and the head `.cress.json` both apply.
+
+To record that a removal is intended, commit the entry written by:
+
+```sh
+node dist/cli.js approve . --base main --id <id> --reason "Why this is intended"
+```
+
+`check` prints each id. Only entries absent from the base `cress.approvals.json` count. The author of a pull request can write this file: it records a decision, it does not authorize it. Protect `cress.approvals.json`, `.cress.json` and `.github/workflows/` with `CODEOWNERS` and require code owner review. The desktop app does not show this gate.
 
 Example GitHub Actions step (ensure the base branch is fetched):
 
