@@ -180,6 +180,10 @@ A third subagent reviewed only the gate:
 
 Tests: `test/gate-routes.test.ts`. These last fixes were not reviewed by another subagent.
 
+## Release 0.10.0-beta.1
+
+CI was green on Linux, macOS and Windows, and the release AppImage was checked as recorded in PROGRESS.md. Nobody ran the packaged Windows or macOS app.
+
 ## Accepted limit
 
 On 2026-12-05 the owner accepted "the gate reads source and does not run it" as a documented limit **for 0.10.0-beta.1 only** (third round, finding 1). The output of every `check`, the pull request comment, the README and the release notes state it, including that a changed import or body of a guard is not detected.
