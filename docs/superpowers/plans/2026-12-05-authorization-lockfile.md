@@ -31,7 +31,7 @@
 6. `role-tests.ts`, verified against a real local HTTP server (`test/role-tests.test.ts`).
 7. `--format markdown` and `action.yml`.
 8. Desktop tabs, support notice, role tests; smoke test and screenshots.
-9. Website copy, README, docs; final verification.
+9. README and docs; final verification. The website design is not changed.
 
 ## Review focus
 Lock produced on Windows paths or CRLF must not differ; a lock with duplicate route identities must not report false changes; a failed adapter must not read as "all routes removed" without saying so; hostile guard strings in the PR comment must not inject Markdown or mentions; role tests must reject `localhost.evil.com` and userinfo tricks.
