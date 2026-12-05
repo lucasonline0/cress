@@ -1,17 +1,25 @@
 import { written } from './redact.js';
-import { existsSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { isFramework, type Framework } from './catalog.js';
 import type { ProjectAnalysis, ProjectDeclaration, ProjectRoute } from './project.js';
 
 export interface Policy { framework: Framework; method: string; path: string; requiredDeclarations: string[]; application?: string }
 export interface PolicyResult { policy: Policy; status: 'PASS' | 'REVIEW_REQUIRED' | 'UNKNOWN'; missing: string[]; evidence: ProjectDeclaration[]; route: ProjectRoute['source'] | null; reason: string }
-export function loadPolicies(root: string): Policy[] {
+/** `.cress.json` as text, or null. A link is refused: it could point at any file on the machine. */
+export function readConfigFile(root: string): string | null {
   const file = path.join(root, '.cress.json');
-  return existsSync(file) ? parsePolicies(readFileSync(file, 'utf8')) : [];
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (!stat) return null;
+  if (!stat.isFile()) throw new Error('.cress.json must be a regular file, not a link or directory.');
+  return readFileSync(file, 'utf8');
+}
+export function loadPolicies(root: string): Policy[] {
+  const content = readConfigFile(root);
+  return content === null ? [] : parsePolicies(content);
 }
 function parseConfig(content: string): unknown {
-  try { return JSON.parse(content); } catch (error) { throw new Error(`Invalid .cress.json: ${error instanceof Error ? error.message : String(error)}`); }
+  try { return JSON.parse(content); } catch { throw new Error('Invalid .cress.json: it is not valid JSON.'); } // The parser's message quotes the file.
 }
 /** Extra opt-out names. They add to the built-in list and can never shorten it. */
 export function parseOptOuts(content: string): string[] {

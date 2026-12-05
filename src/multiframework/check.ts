@@ -1,11 +1,11 @@
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import path from 'node:path';
 import { affected, causeSentence, commitLabel, committedFile, committedLock, lockCommit, rootCauses, type RootCause } from './causes.js';
 import { compareLock, createLock, LOCK_FILE, parseLock, readLock, serializeLock, type Lock, type LockChange } from './lock.js';
 import { REDACTED } from './redact.js';
 import { APPROVALS_FILE, applyApprovals, findRemovals, parseApprovals, readApprovals, type Removal } from './gate.js';
 import { DEFAULT_OPT_OUTS } from './opt-outs.js';
-import { loadPolicies, parseOptOuts, parsePolicies, evaluatePolicies, type PolicyResult } from './policies.js';
+import { loadPolicies, parseOptOuts, parsePolicies, readConfigFile, evaluatePolicies, type PolicyResult } from './policies.js';
 import { compareProject, type ProjectDiff } from './project-diff.js';
 import { analyzeProject, type ProjectAnalysis } from './project.js';
 import { siblingAnomalies, type SiblingAnomaly } from './siblings.js';
@@ -75,8 +75,7 @@ export function checkProject(inputPath: string, base?: string): CheckResult {
     const baseLock = committedFile(inputPath, base, LOCK_FILE);
     const baseApprovals = committedFile(inputPath, base, APPROVALS_FILE);
     const basePolicies = committedFile(inputPath, base, '.cress.json');
-    const headConfig = path.join(inputPath, '.cress.json');
-    const optOuts = [...new Set([...DEFAULT_OPT_OUTS, ...[basePolicies, existsSync(headConfig) ? readFileSync(headConfig, 'utf8') : null].flatMap(c => c === null ? [] : parseOptOuts(c))])];
+    const optOuts = [...new Set([...DEFAULT_OPT_OUTS, ...[basePolicies, readConfigFile(inputPath)].flatMap(c => c === null ? [] : parseOptOuts(c))])];
     removals = applyApprovals(findRemovals(before!, after, baseLock === null ? null : parseLock(baseLock), optOuts), readApprovals(inputPath), baseApprovals === null ? [] : parseApprovals(baseApprovals));
     // A change cannot drop the policy it would violate.
     const known = new Set(policies.map(p => JSON.stringify(p)));
