@@ -35,7 +35,7 @@ With roles saved in the Access Matrix and a `cress.lock`, `cress role-tests path
 CRESS_TEST_BASE_URL=http://localhost:3000 CRESS_ROLE_ADMIN='Bearer …' node --test roles.test.mjs
 ```
 
-It refuses any host other than this machine, skips cases that lack a credential or path parameter, and sends real requests: use disposable data. "allow" expects a 2xx status and "deny" expects 401 or 403; neither checks the response body.
+It refuses any host other than this machine, skips cases that lack a credential or path parameter, and sends real requests: use disposable data. Requests other than GET, HEAD and OPTIONS are sent only with `CRESS_ALLOW_WRITES=1`. "allow" expects a 2xx status and "deny" expects 401 or 403; neither checks the response body.
 
 ### GitHub Action
 
@@ -44,17 +44,27 @@ The repository ships a composite action that comments the authorization diff on 
 The comment names the commit it checked. A failed analysis, or a report that cannot be published, replaces the earlier comment and fails the job; long sections are cut with a count of what is left out. On fork pull requests the token is read-only, so there is only a warning.
 
 ```yaml
+on: pull_request
 permissions:
   contents: read
   pull-requests: write
-steps:
-  - uses: actions/checkout@v4
-    with:
-      fetch-depth: 0
-  - uses: lucasonline0/cress@main
+concurrency:
+  group: cress-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  cress:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: lucasonline0/cress@v0.10.0-beta.1
 ```
 
-Inputs: `path`, `base`, `fail-on-review`, `comment`, `github-token`. Pin a commit or release tag instead of `main`.
+Inputs: `path`, `base`, `fail-on-review`, `comment`, `github-token`. Each `path` keeps its own comment. Pin a release tag or a commit, never `main`.
+
+Use the `pull_request` event. **Do not use `pull_request_target`**: it hands a write token and secrets to a job that reads files from the pull request. The `concurrency` block stops an older run from finishing last and overwriting a newer result. If the job is cancelled or fails before the check runs, an earlier comment stays: trust the commit it names and the job status, not the comment alone.
 
 ## Analysis coverage and limitations
 
