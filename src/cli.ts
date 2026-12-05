@@ -6,7 +6,9 @@ import { compareProject } from './multiframework/project-diff.js';
 import { formatProject, formatProjectDiff } from './multiframework/format.js';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { loadPolicies, evaluatePolicies } from './multiframework/policies.js';
+import { loadPolicies } from './multiframework/policies.js';
+import { checkProject, formatCheck, formatCheckMarkdown } from './multiframework/check.js';
+import { createLock, writeLock } from './multiframework/lock.js';
 import { detectTestRunners } from './multiframework/test-runner.js';
 import type { TestRunner } from './multiframework/experience.js';
 import { coverage, compareOpenApi, generateTest } from './multiframework/experience.js';
@@ -41,18 +43,27 @@ program.command('diff').description('Compare authorization declarations with a l
       console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1;
     }
   });
-program.command('check').description('Review changes and expected access policies.')
+program.command('lock').description('Write cress.lock, the observed authorization declarations of every route, into the project.')
   .argument('<path>', 'project directory')
-  .requiredOption('--base <git-ref>', 'local Git commit, branch, or tag')
-  .option('--format <format>', 'output format: terminal or json', 'terminal')
-  .action((inputPath: string, options: { base: string; format: string }) => {
-    if (!['terminal', 'json'].includes(options.format)) { console.error('Format must be terminal or json.'); process.exitCode = 2; return; }
+  .action((inputPath: string) => {
     try {
-      const policies = loadPolicies(inputPath); const { before, after, diff } = compareProject(inputPath, options.base);
-      const results = evaluatePolicies(policies, after, before);
-      if (options.format === 'json') process.stdout.write(`${JSON.stringify({ diff, policies: results }, null, 2)}\n`);
-      else process.stdout.write(`${formatProjectDiff(diff)}\nPolicies: ${results.length}\n${results.map(r => `${r.status} ${r.policy.framework} ${r.policy.method} ${r.policy.path}: ${r.reason}${r.missing.length ? ` Missing: ${r.missing.join(', ')}` : ''}\n${r.evidence.map(d => `  ${d.expression} [${d.source.file}:${d.source.line}]`).join('\n')}`).join('\n')}\n`);
-      if (results.some(r => r.status === 'REVIEW_REQUIRED')) process.exitCode = 3;
+      const analysis = analyzeProject(inputPath);
+      if (!analysis.applications.length) throw new Error('No supported API framework was detected; no lock was written.');
+      const file = writeLock(inputPath, createLock(analysis));
+      for (const notice of analysis.support) console.error(`${notice.level === 'none' ? 'Not read' : 'Partially read'}: ${notice.framework} ${notice.application}: ${notice.reasons.join(' ')}`);
+      process.stdout.write(`Wrote ${file}: ${analysis.routes.length} route(s). The lock records source declarations, not runtime access.\n`);
+    } catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
+  });
+program.command('check').description('Compare the project with cress.lock, or with a Git revision. Exit 3 when review is required.')
+  .argument('<path>', 'project directory')
+  .option('--base <git-ref>', 'local Git commit, branch, or tag')
+  .option('--format <format>', 'output format: terminal, json or markdown', 'terminal')
+  .action((inputPath: string, options: { base?: string; format: string }) => {
+    if (!['terminal', 'json', 'markdown'].includes(options.format)) { console.error('Format must be terminal, json or markdown.'); process.exitCode = 2; return; }
+    try {
+      const result = checkProject(inputPath, options.base);
+      process.stdout.write(options.format === 'json' ? `${JSON.stringify(result, null, 2)}\n` : options.format === 'markdown' ? formatCheckMarkdown(result) : formatCheck(result));
+      if (result.status === 'REVIEW_REQUIRED') process.exitCode = 3;
     } catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
   });
 program.command('report').description('Write an offline HTML authorization comparison report.')
