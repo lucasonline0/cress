@@ -1,3 +1,5 @@
+import { isFramework } from './catalog.js';
+import { isMethod } from './project.js';
 import { unrelatedToAccess } from './noise.js';
 import { closeSync, lstatSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -57,9 +59,9 @@ export function parseLock(text: string): Lock {
   if (typeof version === 'number' && version > LOCK_VERSION) throw new Error(`${LOCK_FILE} was written by a newer version of Cress (lockVersion ${version}). Update Cress.`);
   if (version !== LOCK_VERSION) throw new Error(`${LOCK_FILE} uses an older format. ${rewrite}`);
   const lock = value as unknown as Lock;
-  const valid = Array.isArray(lock.applications) && lock.applications.every(a => hasText(a, 'application', 'framework', 'coverage'))
-    && Array.isArray(lock.global) && lock.global.every(g => isGuard(g) && hasText(g, 'application', 'framework'))
-    && Array.isArray(lock.routes) && lock.routes.every(r => hasText(r, 'application', 'framework', 'method', 'handler', 'file')
+  const valid = Array.isArray(lock.applications) && lock.applications.every(a => hasText(a, 'application', 'framework', 'coverage') && isFramework(a.framework))
+    && Array.isArray(lock.global) && lock.global.every(g => isGuard(g) && hasText(g, 'application', 'framework') && isFramework(g.framework))
+    && Array.isArray(lock.routes) && lock.routes.every(r => hasText(r, 'application', 'framework', 'method', 'handler', 'file') && isFramework(r.framework) && isMethod(r.method)
       && (r.path === null || isText(r.path)) && Array.isArray(r.guards) && r.guards.every(isGuard));
   if (!valid) throw new Error(`${LOCK_FILE} is not a valid lock. ${rewrite}`);
   return lock;
