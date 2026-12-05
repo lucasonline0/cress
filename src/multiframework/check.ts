@@ -60,8 +60,14 @@ const route = (method: string, path: string | null) => `${method} ${path ?? '<un
 const changeLine = (c: LockChange) => `${c.type} ${c.application} ${c.method === 'GLOBAL' ? 'GLOBAL' : route(c.method, c.path)}${c.previousPath !== undefined ? ` (was ${c.previousPath ?? '<unresolved>'})` : ''}${c.previousHandler ? ` (handler was ${c.previousHandler})` : ''}${c.guard ? ` ${c.guard.expression}` : ''} [${c.file}]`;
 const headline: Record<CheckResult['status'], string> = { PASS: 'No differences that require review were observed.', REVIEW_REQUIRED: 'Review required.', UNKNOWN: 'Evidence unknown: part of this project was not read.' };
 
+/** Base changes alone keep exit code 0, so the words must not read as "nothing happened". */
+function summary(result: CheckResult): string {
+  const count = result.diff?.changes.length ?? 0;
+  return result.status === 'PASS' && count ? `No lock or policy divergence, but ${count} change(s) against the base need reading.` : headline[result.status];
+}
+
 export function formatCheck(result: CheckResult): string {
-  const lines = ['cress — authorization check', '', `${result.status}: ${headline[result.status]}`];
+  const lines = ['cress — authorization check', '', `${result.status}: ${summary(result)}`];
   for (const notice of result.support) lines.push('', `${notice.level === 'none' ? 'Not read' : 'Partially read'}: ${notice.framework ?? 'project'} ${notice.application}`, ...notice.reasons.map(r => `  ${r}`));
   if (result.lock.present) lines.push('', result.lock.changes.length ? `${result.lock.changes.length} difference(s) from ${LOCK_FILE}` : `No differences from ${LOCK_FILE}.`, ...[...new Set(result.lock.changes.map(c => `  ${changeLine(c)}`))]);
   if (result.causes.length) lines.push('', 'Root causes', ...result.causes.flatMap(c => [`  ${causeSentence(c)}`, `    ${commitLabel(c.commit)}`]));
@@ -77,7 +83,7 @@ const code = (text: string) => `\`${text.replace(/\s+/g, ' ').replaceAll('`', "'
 export const COMMENT_MARKER = '<!-- cress-authorization-diff -->';
 
 export function formatCheckMarkdown(result: CheckResult): string {
-  const lines = [COMMENT_MARKER, '### Cress authorization diff', '', `**${headline[result.status]}**`];
+  const lines = [COMMENT_MARKER, '### Cress authorization diff', '', `**${summary(result)}**`];
   const section = (title: string, rows: string[]) => {
     if (!rows.length) return;
     lines.push('', `#### ${title}`, '', ...rows.slice(0, 50));
@@ -85,9 +91,8 @@ export function formatCheckMarkdown(result: CheckResult): string {
   };
   section('Not fully read', result.support.map(n => `- ${n.level === 'none' ? 'Not read' : 'Partially read'}: ${code(n.application)} ${n.framework ?? ''}: ${n.reasons.slice(0, 3).map(code).join(', ')}`));
   section('Root causes', result.causes.map(c => `- ${c.global ? 'Global declaration' : 'Declaration'} ${code(c.expression)} ${c.direction === 'removed' ? 'removed from' : 'added in'} ${code(c.file)}: ${affected(c)} (${c.commit.state === 'committed' ? `${code(c.commit.hash)} ${code(c.commit.subject)}` : commitLabel(c.commit)})`));
-  section(result.lock.present ? 'Differences from cress.lock' : 'Route changes', result.lock.present
-    ? result.lock.changes.map(c => `- ${c.type} ${code(c.application)} ${c.method} ${code(c.path ?? '<unresolved>')}${c.guard ? ` ${code(c.guard.expression)}` : ''} in ${code(c.file)}`)
-    : (result.diff?.changes ?? []).map(c => `- ${c.type} ${code(c.application)} ${c.method} ${code(c.path ?? '<unresolved>')}`));
+  section('Differences from cress.lock', result.lock.changes.map(c => `- ${c.type} ${code(c.application)} ${c.method} ${code(c.path ?? '<unresolved>')}${c.guard ? ` ${code(c.guard.expression)}` : ''} in ${code(c.file)}`));
+  section('Changes against the base', (result.diff?.changes ?? []).map(c => `- ${c.type} ${code(c.application)} ${c.method} ${code(c.path ?? '<unresolved>')}${c.before?.expression && c.method !== 'GLOBAL' && c.type.startsWith('DECLARATION') ? ` ${code(c.before.expression)}` : ''}`));
   section('Sibling routes: review required', result.anomalies.map(a => `- ${a.method} ${code(a.path)} does not declare ${code(a.expression)}; ${a.declaring} of ${a.siblings} sibling routes do.`));
   section('Policies', result.policies.map(r => `- ${r.status} ${r.policy.method} ${code(r.policy.path)}`));
   lines.push('', `_${LIMITS}_`);
