@@ -1,3 +1,4 @@
+import { redact, redactRole, seal } from './redact.js';
 import path from 'node:path';
 import { statSync } from 'node:fs';
 import { analyzeSourceTexts } from '../analyzer.js';
@@ -66,7 +67,12 @@ export function analyzeProjectSources(root: string, files: ProjectFile[], inputW
   warnings.push('Static observations do not establish effective authorization.');
   routes.sort((a, b) => `${a.application}\0${a.framework}\0${a.method}\0${a.path}\0${a.source.file}\0${a.source.line}`.localeCompare(`${b.application}\0${b.framework}\0${b.method}\0${b.path}\0${b.source.file}\0${b.source.line}`));
   applications.sort((a, b) => a.root.localeCompare(b.root) || a.framework.localeCompare(b.framework));
-  return { schemaVersion: 2, root: absolute, applications, routes, globalDeclarations, scannedFiles: files.length, warnings: [...new Set(warnings)].sort(), support: supportNotices({ applications, routes, warnings: [...new Set(warnings)].sort() }) };
+  // Redact last, so nothing that leaves this function carries a literal.
+  const sealedRoutes = routes.map(route => ({ ...route, declarations: route.declarations.map(seal),
+    ...(route.nestjs && { nestjs: { ...route.nestjs, authorizationDeclarations: route.nestjs.authorizationDeclarations.map(seal),
+      guards: route.nestjs.guards.map(redact), roles: route.nestjs.roles.map(redactRole), facts: route.nestjs.facts.map(redact) } }) }));
+  const sealedGlobals = globalDeclarations.map(item => ({ ...item, declaration: seal(item.declaration) }));
+  return { schemaVersion: 2, root: absolute, applications, routes: sealedRoutes, globalDeclarations: sealedGlobals, scannedFiles: files.length, warnings: [...new Set(warnings)].sort(), support: supportNotices({ applications, routes, warnings: [...new Set(warnings)].sort() }) };
 }
 export function analyzeProject(inputPath: string): ProjectAnalysis {
   const root = path.resolve(inputPath);
