@@ -10,6 +10,10 @@ export interface RoleTests {
 export const roleVariable = (profile: string) => `CRESS_ROLE_${profile.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
 const parameters = /:(\w+)|\{(\w+)\}|\[(?:\.\.\.)?(\w+)\]/g;
 
+/** One leading slash, no backslash, whitespace, control character or dot segment: nothing a URL parser can read as a host. */
+const plainPath = /^\/(?![\/])[^\\\s\u0000-\u001f\u007f?#]*$/;
+const dotSegment = /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i;
+
 /** A `node:test` file from the lock and the access matrix. It needs no dependencies and only talks to this machine. */
 export function generateRoleTests(lock: Lock, matrix: AccessMatrix): RoleTests {
   const cases: Array<{ name: string; method: string; path: string; profile: string; variable: string; access: string; condition?: string | undefined; parameters: string[] }> = [];
@@ -22,6 +26,7 @@ export function generateRoleTests(lock: Lock, matrix: AccessMatrix): RoleTests {
     const routes = lock.routes.filter(r => r.framework === entry.framework && r.application === entry.application && r.method === entry.method && r.path === entry.path);
     if (!routes.length) { omitted.push(`${label}: the expectation matches no single route in the lock.`); continue; }
     if (entry.method === 'ANY' || entry.path.includes('*')) { omitted.push(`${label}: the method or path is a pattern, so no single request represents it.`); continue; }
+    if (!plainPath.test(entry.path) || dotSegment.test(entry.path)) { omitted.push(`${label.replace(/[\u0000-\u001f\u007f]/g, ' ')}: the path is not a plain absolute path, so no request is generated.`); continue; }
     for (const { profile, access, condition } of entry.expectations) {
       cases.push({
         name: `${profile} ${access === 'allow' ? 'is not refused by' : access === 'deny' ? 'is refused by' : 'has a condition on'} ${entry.method} ${entry.path}`,
@@ -55,6 +60,24 @@ function localBase() {
 
 test('the base URL points at this machine', { skip: !raw && 'set CRESS_TEST_BASE_URL' }, () => { localBase(); });
 
+const plainPath = ${plainPath};
+const dotSegment = ${dotSegment};
+
+/** The only way a request is built: the resolved URL must be the allowed local origin and the path written. */
+function target(template) {
+  if (!plainPath.test(template) || dotSegment.test(template)) throw new Error('Refusing a path that is not a plain absolute path.');
+  const path = template.replace(${parameters}, (_, a, b, c) => {
+    const value = process.env['CRESS_PARAM_' + (a || b || c).toUpperCase()];
+    if (value === '.' || value === '..') throw new Error('Refusing a dot segment as a path parameter.');
+    return encodeURIComponent(value);
+  });
+  const base = localBase();
+  const expected = base.pathname.replace(/\\/+$/, '') + path;
+  const url = new URL(base.origin + expected);
+  if (url.origin !== base.origin || url.username || url.password) throw new Error('Refusing to send a request outside ' + base.origin + '.');
+  return url;
+}
+
 for (const item of cases) {
   const credential = process.env[item.variable];
   const lacking = item.parameters.filter(name => !process.env['CRESS_PARAM_' + name.toUpperCase()]);
@@ -64,10 +87,7 @@ for (const item of cases) {
     || (lacking.length && 'set ' + lacking.map(name => 'CRESS_PARAM_' + name.toUpperCase()).join(', '));
   // Any value other than false marks a test as skipped, so an empty list must not leak through as 0.
   test(item.name, { skip: skip || false }, async () => {
-    const path = item.path.replace(${parameters}, (_, a, b, c) => encodeURIComponent(process.env['CRESS_PARAM_' + (a || b || c).toUpperCase()]));
-    const base = localBase();
-    const target = new URL(base.pathname.replace(/\\/$/, '') + path, base.origin);
-    const response = await fetch(target, { method: item.method, redirect: 'manual', headers: { authorization: credential } });
+    const response = await fetch(target(item.path), { method: item.method, redirect: 'manual', headers: { authorization: credential } });
     if (item.access === 'deny') assert.ok([401, 403].includes(response.status), 'expected 401 or 403, received ' + response.status);
     else assert.ok(response.status < 300, 'expected a 2xx status, received ' + response.status);
   });
