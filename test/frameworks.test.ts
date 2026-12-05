@@ -185,7 +185,7 @@ public class UserController {
   @DeleteMapping("/{id}")
   public void remove(Long id) { service.checkTenant(id); }
 }`,
-    }).routes).toEqual([`DELETE /api/users/{id} [@PreAuthorize("hasRole('ADMIN')") | service.checkTenant(id)]`]);
+    }).routes).toEqual([`DELETE /api/users/{id} [@PreAuthorize("‹redacted›") | service.checkTenant(id)]`]);
   });
   it('ASP.NET Core controllers and minimal APIs', () => {
     expect(scan({
