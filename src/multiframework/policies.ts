@@ -8,9 +8,11 @@ export interface Policy { framework: Framework; method: string; path: string; re
 export interface PolicyResult { policy: Policy; status: 'PASS' | 'REVIEW_REQUIRED' | 'UNKNOWN'; missing: string[]; evidence: ProjectDeclaration[]; route: ProjectRoute['source'] | null; reason: string }
 export function loadPolicies(root: string): Policy[] {
   const file = path.join(root, '.cress.json');
-  if (!existsSync(file)) return [];
+  return existsSync(file) ? parsePolicies(readFileSync(file, 'utf8')) : [];
+}
+export function parsePolicies(content: string): Policy[] {
   let value: unknown;
-  try { value = JSON.parse(readFileSync(file, 'utf8')); } catch (error) { throw new Error(`Invalid .cress.json: ${error instanceof Error ? error.message : String(error)}`); }
+  try { value = JSON.parse(content); } catch (error) { throw new Error(`Invalid .cress.json: ${error instanceof Error ? error.message : String(error)}`); }
   if (!value || typeof value !== 'object' || Array.isArray(value) || !Array.isArray((value as { policies?: unknown }).policies)) throw new Error('Invalid .cress.json: policies must be an array.');
   return (value as { policies: unknown[] }).policies.map((entry, index) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`Invalid policy ${index + 1}.`);
