@@ -3,6 +3,7 @@ import { readProjectFiles } from './detection.js';
 import { analyzeProjectSources, type ProjectAnalysis, type ProjectDeclaration, type ProjectRoute } from './project.js';
 
 import { unrelatedToAccess } from './noise.js';
+import { written } from './redact.js';
 
 export interface ProjectChange {
   type: 'ROUTE_ADDED' | 'ROUTE_REMOVED' | 'DECLARATION_ADDED' | 'DECLARATION_REMOVED' | 'DECLARATION_MODIFIED' | 'UNRESOLVED_CHANGE';
@@ -36,7 +37,7 @@ export function compareProjectAnalyses(unfilteredBefore: ProjectAnalysis, unfilt
     const a = old.get(key) ?? []; const b = current.get(key) ?? []; const route = b[0] ?? a[0]; if (!route) continue;
     const make = (type: ProjectChange['type'], left: ProjectChange['before'], right: ProjectChange['after'], review: string, declarationKind?: string) => changes.push({ type, framework: route.framework, application: route.application, method: route.method, path: route.path, before: left, after: right, review, ...(declarationKind ? { declarationKind } : {}) });
     if (a.length > 1 || b.length > 1 || route.path === null || route.method === 'UNRESOLVED') {
-      const signature = (items: ProjectRoute[]) => items.map(item => JSON.stringify([item.source.file, item.handler, item.nestjs?.controllerPathExpression, item.nestjs?.handlerPathExpression, item.declarations.map(d => [d.scope, d.kind, d.expression])])).sort();
+      const signature = (items: ProjectRoute[]) => items.map(item => JSON.stringify([item.source.file, item.handler, item.nestjs?.controllerPathExpression, item.nestjs?.handlerPathExpression, item.declarations.map(d => [d.scope, d.kind, written(d)])])).sort();
       if (JSON.stringify(signature(a)) === JSON.stringify(signature(b))) continue;
       make('UNRESOLVED_CHANGE', a[0] ? routeEntry(a[0]) : null, b[0] ? routeEntry(b[0]) : null, 'The route identity is ambiguous or unresolved and requires review.'); continue;
     }
@@ -44,7 +45,7 @@ export function compareProjectAnalyses(unfilteredBefore: ProjectAnalysis, unfilt
     if (!b[0]) { make('ROUTE_REMOVED', routeEntry(a[0]), null, 'A route declaration disappeared. Effective access remains unknown.'); continue; }
     if (a[0].handler !== b[0].handler) { make('UNRESOLVED_CHANGE', routeEntry(a[0]), routeEntry(b[0]), 'The handler identity changed; declaration matching requires review.'); continue; }
     const oldDeclarations = a[0].declarations; const newDeclarations = b[0].declarations;
-    const keyFor = (d: ProjectDeclaration) => `${d.scope}\0${d.kind}\0${d.expression}`;
+    const keyFor = (d: ProjectDeclaration) => `${d.scope}\0${d.kind}\0${written(d)}`;
     const oldKeys = oldDeclarations.map(keyFor); const newKeys = newDeclarations.map(keyFor);
     if (JSON.stringify(oldKeys) === JSON.stringify(newKeys)) continue;
     const removed = oldDeclarations.filter(d => !newKeys.includes(keyFor(d)));
@@ -57,7 +58,7 @@ export function compareProjectAnalyses(unfilteredBefore: ProjectAnalysis, unfilt
     }
     if (oldKeys.every(key => newKeys.includes(key)) && newKeys.every(key => oldKeys.includes(key))) make('UNRESOLVED_CHANGE', routeEntry(a[0]), routeEntry(b[0]), 'Declaration order or multiplicity changed; review the source.');
   }
-  const globalKey = (item: ProjectAnalysis['globalDeclarations'][number]) => JSON.stringify([item.application, item.framework, item.declaration.kind, item.declaration.scope, item.declaration.expression]);
+  const globalKey = (item: ProjectAnalysis['globalDeclarations'][number]) => JSON.stringify([item.application, item.framework, item.declaration.kind, item.declaration.scope, written(item.declaration)]);
   const oldGlobals = before.globalDeclarations.map(globalKey); const newGlobals = after.globalDeclarations.map(globalKey);
   for (const item of before.globalDeclarations) if (!newGlobals.includes(globalKey(item))) changes.push({ type: 'DECLARATION_REMOVED', application: item.application, framework: item.framework, method: 'GLOBAL', path: null, before: entry(item.declaration), after: null, review: 'A global declaration was removed or changed. Its runtime effect is unknown.' });
   for (const item of after.globalDeclarations) if (!oldGlobals.includes(globalKey(item))) changes.push({ type: 'DECLARATION_ADDED', application: item.application, framework: item.framework, method: 'GLOBAL', path: null, before: null, after: entry(item.declaration), review: 'A global declaration was added or changed. Its runtime effect is unknown.' });
