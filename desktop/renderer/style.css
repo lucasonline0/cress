@@ -316,3 +316,4 @@ input::placeholder { color: var(--muted); }
 .role-tests pre { max-height: 320px; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); font-size: 12px; }
 .panel h3 code, .declaration code { overflow-wrap: anywhere; }
 .role-tests { grid-column: 1 / -1; }
+code, pre, kbd { font-family: ui-monospace, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace; }
