@@ -285,6 +285,17 @@ const { execFileSync } = require('node:child_process');
     await w.setViewportSize({ width: 760, height: 540 });
     if (await w.locator('main').evaluate(main => main.scrollWidth > main.clientWidth)) throw new Error('Lockfile overflows a small window');
     await capture('21-lock-differences-small');
+    await w.waitForTimeout(500);
+    const drift = await w.evaluate(() => Math.abs(document.querySelector('.nav-indicator').getBoundingClientRect().top - document.querySelector('.sidebar nav [aria-current]').getBoundingClientRect().top));
+    if (drift > 1) throw new Error('The active page highlight is off by ' + drift + ' px at 760x540');
+    const smallLayout = await w.evaluate(() => {
+      const side = document.querySelector('.sidebar');
+      const font = getComputedStyle(document.querySelector('.declaration code')).fontFamily;
+      return { x: side.scrollWidth - side.clientWidth, y: side.scrollHeight - side.clientHeight, page: document.documentElement.scrollWidth - innerWidth, font };
+    });
+    if (process.env.CRESS_LAYOUT_LOG) console.log('layout', JSON.stringify(smallLayout));
+    if (!/^ui-monospace/.test(smallLayout.font)) throw new Error('Code must use the monospace stack, got ' + smallLayout.font);
+    if (smallLayout.x > 0 || smallLayout.y > 0 || smallLayout.page > 0) throw new Error('Scrollbars at 760x540: ' + JSON.stringify(smallLayout));
     await w.setViewportSize({ width: 1280, height: 820 });
     for (const [theme, name] of [['Light', 'light'], ['Cress graphite', 'graphite'], ['Dracula', 'dracula']]) {
       await w.getByRole('button', { name: 'Settings', exact: true }).click();
