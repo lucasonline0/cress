@@ -1,3 +1,4 @@
+import { written } from './redact.js';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { isFramework, type Framework } from './catalog.js';
@@ -33,11 +34,11 @@ export function evaluatePolicies(policies: Policy[], analysis: ProjectAnalysis, 
     const select = (a: ProjectAnalysis) => a.routes.filter(r => r.framework === policy.framework && r.method === policy.method && r.path === policy.path && (!policy.application || r.application === policy.application));
     const routes = select(analysis); const route = routes[0];
     if (routes.length !== 1 || !route) return { policy, status: 'UNKNOWN', missing: [], evidence: [], route: null, reason: routes.length ? 'Multiple routes match; specify an application or inspect ambiguous routes.' : 'Route not observed; analysis may be incomplete.' };
-    const evidence = route.declarations.filter(d => policy.requiredDeclarations.some(expected => matches(d.expression, expected)));
-    const missing = policy.requiredDeclarations.filter(expected => !evidence.some(d => matches(d.expression, expected)));
+    const evidence = route.declarations.filter(d => policy.requiredDeclarations.some(expected => matches(written(d), expected)));
+    const missing = policy.requiredDeclarations.filter(expected => !evidence.some(d => matches(written(d), expected)));
     if (!missing.length) return { policy, status: 'PASS', missing, evidence, route: route.source, reason: 'All expected declarations were observed; runtime access is not established.' };
     const prior = baseline ? select(baseline) : [];
-    const removed = prior.length === 1 && prior[0]!.handler === route.handler && missing.some(expected => prior[0]!.declarations.some(d => matches(d.expression, expected)));
-    return { policy, status: removed ? 'REVIEW_REQUIRED' : 'UNKNOWN', missing, evidence: [...evidence, ...(removed ? prior[0]!.declarations.filter(d => missing.some(expected => matches(d.expression, expected))) : [])], route: route.source, reason: removed ? 'An expected declaration observed at the baseline is no longer observed on this route. Review the source; other protection may exist.' : 'Expected declarations were not observed; analysis coverage is insufficient to establish their absence.' };
+    const removed = prior.length === 1 && prior[0]!.handler === route.handler && missing.some(expected => prior[0]!.declarations.some(d => matches(written(d), expected)));
+    return { policy, status: removed ? 'REVIEW_REQUIRED' : 'UNKNOWN', missing, evidence: [...evidence, ...(removed ? prior[0]!.declarations.filter(d => missing.some(expected => matches(written(d), expected))) : [])], route: route.source, reason: removed ? 'An expected declaration observed at the baseline is no longer observed on this route. Review the source; other protection may exist.' : 'Expected declarations were not observed; analysis coverage is insufficient to establish their absence.' };
   });
 }
