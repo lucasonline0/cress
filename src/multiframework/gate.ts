@@ -28,7 +28,7 @@ function found(type: Removal['type'], route: Pick<LockRoute, 'application' | 'fr
 function removalsBetween(reference: Lock, current: Lock): Found[] {
   const result: Found[] = [];
   const unread = (r: { application: string; framework: string }) => current.applications.find(a => a.application === r.application && a.framework === r.framework)?.coverage !== 'read';
-  const known = new Set(reference.routes.map(identity));
+  const had = new Set(reference.routes.map(r => JSON.stringify([identity(r), r.handler])));
   for (const change of compareLock(reference, current)) {
     if (change.type === 'GUARD_REMOVED') {
       result.push(found('DECLARATION_REMOVED', change.method === 'GLOBAL' ? { ...change, path: null } : change, change.guard));
@@ -39,7 +39,7 @@ function removalsBetween(reference: Lock, current: Lock): Found[] {
       const old = reference.routes.find(r => identity(r) === JSON.stringify([change.application, change.framework, change.method, change.path]) && r.handler === change.handler);
       if (!old) continue;
       // The same handler under a new route with fewer declarations is a removal, not a deleted route.
-      const reappeared = current.routes.filter(r => r.framework === old.framework && !known.has(identity(r)) && r.handler === old.handler
+      const reappeared = current.routes.filter(r => r.framework === old.framework && !had.has(JSON.stringify([identity(r), r.handler])) && r.handler === old.handler
         && (!anonymous.test(old.handler) || (r.file === old.file && r.method === old.method)));
       for (const next of reappeared) {
         const left = next.guards.map(g => JSON.stringify([g.expression, g.kind, g.scope]));
