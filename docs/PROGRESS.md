@@ -38,7 +38,18 @@ The owner accepted "the gate reads, it does not run" as a documented limit for 0
 - [x] The limit is in every `check` output, the comment, the README and the release notes
 - [x] Review of the six unreviewed fixes; its five highs and M2, F1 fixed
 - [x] CI failed on macOS (bash 3.2 in the Action; no `127.0.0.2` in the tests); fixed, then green on Linux, macOS and Windows
-- [ ] Merge, pre-release, AppImage check
+- [x] lucasonline0/cress#20 merged (merge commit eedc97f)
+- [x] Release v0.10.0-beta.1 published by CI as a pre-release; v0.9.0 stays "latest"
+- [x] AppImage from the release: SHA-256 matches its `.sha256` file (56efc57a…); opened here with a throwaway profile and drew the first screen; full desktop smoke passed on the extracted release binary; the installed 0.9.0 was not touched. The release stays published.
+
+### "GPU process exited unexpectedly: exit_code=132"
+- 132 is SIGILL in Chromium's GPU process (core dumps agree). Machine: Wayland, Radeon RX 580, Linux 7.3.6.
+- Not new in this beta: the installed 0.9.0 does the same (3 crashes).
+- No crash with `--ozone-platform=x11` or `--disable-gpu`. `--disable-gpu-sandbox` and disabling Vulkan change nothing.
+- After 3 crashes Chromium carries on without that process and the window works.
+- The root cause inside Chromium or the graphics driver was not found (stripped binary). The app was not changed. Workaround: start with `--ozone-platform=x11`.
+
+- The private repository lucasonline0/cress-action-test and the local backup branches were kept.
 
 CI was followed with `gh run watch`, because the owner asked for it to be followed to the end.
 
