@@ -5,6 +5,7 @@ import type { AnalysisStatus, AuthorizationDeclaration, RouteFinding, SourceLoca
 import { frameworks } from './catalog.js';
 import { readProjectFiles, type Application, type Framework, type ProjectFile } from './detection.js';
 import { scanFrameworkSources } from './scan.js';
+import { supportNotices, type SupportNotice } from './support.js';
 
 export interface ProjectDeclaration {
   kind: string; scope: string; expression: string | null; source: SourceLocation; semantics: 'OBSERVED' | 'UNKNOWN';
@@ -19,6 +20,8 @@ export interface ProjectAnalysis {
   schemaVersion: 2; root: string; applications: Application[]; routes: ProjectRoute[];
   globalDeclarations: Array<{ application: string; framework: Framework; declaration: ProjectDeclaration }>;
   scannedFiles: number; warnings: string[];
+  /** Applications read partially or not at all. */
+  support: SupportNotice[];
 }
 function belongs(file: string, root: string): boolean { return root === '.' || file.startsWith(`${root}/`); }
 function rebase(source: SourceLocation, root: string): SourceLocation {
@@ -63,7 +66,7 @@ export function analyzeProjectSources(root: string, files: ProjectFile[], inputW
   warnings.push('Static observations do not establish effective authorization.');
   routes.sort((a, b) => `${a.application}\0${a.framework}\0${a.method}\0${a.path}\0${a.source.file}\0${a.source.line}`.localeCompare(`${b.application}\0${b.framework}\0${b.method}\0${b.path}\0${b.source.file}\0${b.source.line}`));
   applications.sort((a, b) => a.root.localeCompare(b.root) || a.framework.localeCompare(b.framework));
-  return { schemaVersion: 2, root: absolute, applications, routes, globalDeclarations, scannedFiles: files.length, warnings: [...new Set(warnings)].sort() };
+  return { schemaVersion: 2, root: absolute, applications, routes, globalDeclarations, scannedFiles: files.length, warnings: [...new Set(warnings)].sort(), support: supportNotices({ applications, routes, warnings: [...new Set(warnings)].sort() }) };
 }
 export function analyzeProject(inputPath: string): ProjectAnalysis {
   const root = path.resolve(inputPath);
