@@ -8,7 +8,8 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { loadPolicies } from './multiframework/policies.js';
 import { checkProject, formatCheck, formatCheckMarkdown } from './multiframework/check.js';
-import { createLock, writeLock } from './multiframework/lock.js';
+import { createLock, readLock, writeLock } from './multiframework/lock.js';
+import { generateRoleTests } from './multiframework/role-tests.js';
 import { detectTestRunners } from './multiframework/test-runner.js';
 import type { TestRunner } from './multiframework/experience.js';
 import { coverage, compareOpenApi, generateTest } from './multiframework/experience.js';
@@ -85,6 +86,19 @@ program.command('coverage').description('Report policy coverage and optionally c
   .action((inputPath: string, options: {openapi?: string}) => {
     try { const analysis = analyzeProject(inputPath); const report = coverage(analysis, loadPolicies(inputPath), loadMatrix(inputPath)); const drift = options.openapi ? compareOpenApi(readFileSync(options.openapi, 'utf8'), analysis, loadMatrix(inputPath), path.resolve(options.openapi)) : undefined; process.stdout.write(`${JSON.stringify({ coverage: report, drift }, null, 2)}\n`); }
     catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
+  });
+program.command('role-tests').description('Print a node:test file that checks each role of the access matrix against a local server.')
+  .argument('<path>', 'project directory').option('--output <file>', 'write to a new file instead of standard output')
+  .action((inputPath: string, options: { output?: string }) => {
+    try {
+      const lock = readLock(inputPath);
+      if (!lock) throw new Error(`No cress.lock in ${inputPath}. Run \`cress lock ${inputPath}\` first.`);
+      const result = generateRoleTests(lock, loadMatrix(inputPath));
+      if (!result.cases) throw new Error(['No role expectations to test. Add them under accessMatrix in .cress.json or in the desktop Access Matrix.', ...result.omitted].join('\n'));
+      if (options.output) writeFileSync(path.resolve(options.output), result.code, { flag: 'wx', encoding: 'utf8' });
+      else process.stdout.write(result.code);
+      for (const line of result.omitted) console.error(`Not covered: ${line}`);
+    } catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
   });
 program.command('generate-test').description('Generate an editable authorization test template.')
   .argument('<path>', 'project directory').requiredOption('--application <root>', 'application root').requiredOption('--framework <name>', 'framework').requiredOption('--method <method>', 'HTTP method').requiredOption('--route <path>', 'route path').option('--runner <name>', 'jest or vitest')
