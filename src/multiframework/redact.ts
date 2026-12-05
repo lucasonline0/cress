@@ -19,11 +19,27 @@ const keyShaped = /^(?:sk|pk|rk|ghp|gho|github_pat|xox[a-z]|AKIA|eyJ)[_\-A-Z0-9]
 
 const token = /\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$|%[qQwWiI]?(?:\[[^\]]*\]|\([^)]*\)|\{[^}]*\})|[rRbBuUfF]{0,2}(?:"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|[A-Za-z_$@][\w$]*|\d[\d_.]*|["'`][\s\S]*$|[\s\S]/g;
 
+/** Syntax the tokenizer cannot follow, where a literal could pass for code: regexes, comments, heredocs, raw and verbatim strings. */
+function unreadable(tokens: string[]): boolean {
+  return tokens.some((part, i) => {
+    const next = tokens[i + 1] ?? '';
+    if (part === '/' || (part === '#' && next !== '[') || (part === '<' && next === '<') || /^["'`]/.test(part) && (part.length < 2 || part.at(-1) !== part[0])) return true;
+    if (/^[@$]+$/.test(part) && /^[@$"']/.test(next)) return true;
+    // A raw string does not escape its quote, so these may have been split in the wrong place.
+    return (/^[rRbB]{1,2}["']/.test(part) && /[rR]/.test(part.slice(0, 2)) || part.startsWith('`')) && /\\["'`]/.test(part);
+  });
+}
+
 export function redact(expression: string): string {
+  const all = expression.match(token) ?? [];
+  if (unreadable(all)) {
+    const callee = /^@?[A-Za-z_$][\w$.]*(?=\()/.exec(expression)?.[0];
+    return callee ? `${callee}(${REDACTED})` : REDACTED;
+  }
   let output = ''; let previous = ''; let word = '';
   /** One entry per open bracket: the callee for "(", or the bracket itself. */
   const open: string[] = [];
-  const tokens = expression.match(token) ?? [];
+  const tokens = all;
   for (let i = 0; i < tokens.length; i++) {
     const part = tokens[i]!;
     if (part.startsWith('/*') || part.startsWith('//')) continue;
