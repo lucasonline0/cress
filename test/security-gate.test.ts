@@ -30,12 +30,20 @@ describe('check --base fails on removed declarations', () => {
     ['a removed guard with the lock updated', 'app.get("/a", list);\napp.post("/b", requireRole("admin"), create);'],
     ['a replaced guard', 'app.get("/a", optionalUser, list);\napp.post("/b", requireRole("admin"), create);'],
     ['a changed role argument', 'app.get("/a", requireUser, list);\napp.post("/b", requireRole("anyone"), create);'],
+  ])('fails on %s', (_, next) => {
+    const p = project(); p.change(next);
+    const result = p.check();
+    expect([result.status, result.json.status, ids(result.json).length]).toEqual([3, 'REVIEW_REQUIRED', 1]);
+  }, 60_000);
+
+  // Two removals each: the protected route is gone from where it was, and its handler lost a declaration.
+  it.each([
     ['a handler moved to a new path with fewer guards', 'app.get("/moved", list);\napp.post("/b", requireRole("admin"), create);'],
     ['a handler moved to another method with fewer guards', 'app.put("/a2", list);\napp.post("/b", requireRole("admin"), create);'],
   ])('fails on %s', (_, next) => {
     const p = project(); p.change(next);
     const result = p.check();
-    expect([result.status, result.json.status, ids(result.json).length]).toEqual([3, 'REVIEW_REQUIRED', 1]);
+    expect([result.status, result.json.removals.map((r: { type: string }) => r.type).sort()]).toEqual([3, ['DECLARATION_REMOVED', 'ROUTE_REMOVED']]);
   }, 60_000);
 
   it('fails when the lock is deleted, and when the project had no lock at the base', () => {
@@ -53,11 +61,13 @@ describe('check --base fails on removed declarations', () => {
     expect([result.status, JSON.stringify(result.json).includes('two')]).toEqual([3, false]);
   }, 60_000);
 
-  it('passes a removed route, a reorder and an added guard', () => {
-    for (const next of ['app.post("/b", requireRole("admin"), create);', 'app.get("/a", requireUser, list);\napp.post("/b", audit, requireRole("admin"), create);']) {
-      const p = project(); p.change(next);
-      expect([next, p.check().status]).toEqual([next, 0]);
-    }
+  it('fails on a removed protected route, and passes an added guard, a reorder and a removed open route', () => {
+    const removed = project(); removed.change('app.post("/b", requireRole("admin"), create);');
+    expect(removed.check().status).toBe(3);
+    const added = project(); added.change('app.get("/a", requireUser, list);\napp.post("/b", audit, requireRole("admin"), create);');
+    expect(added.check().status).toBe(0);
+    const unprotected = project('app.get("/a", list);\napp.get("/c", other);'); unprotected.change('app.get("/a", list);');
+    expect(unprotected.check().status).toBe(0);
     const reorder = project('app.get("/a", requireUser, audit, list);'); reorder.change('app.get("/a", audit, requireUser, list);');
     expect(reorder.check().status).toBe(0);
   }, 60_000);
