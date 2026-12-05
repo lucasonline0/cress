@@ -24,6 +24,9 @@ describe.skipIf(process.platform === 'win32')('GitHub Action script', () => {
   it('fails on review only when asked, and never comments on a failed analysis', () => {
     expect(run(3, '').status).toBe(3);
     expect(run(3, '', { CRESS_FAIL: 'false' }).status).toBe(0);
-    expect(run(1, '')).toEqual({ status: 1, calls: '' });
+    // It only looks for an earlier result to replace; with none, nothing is written.
+    const failed = run(1, '');
+    expect(failed.status).toBe(1);
+    expect(failed.calls).not.toMatch(/-X (?:POST|PATCH)/);
   });
 });
