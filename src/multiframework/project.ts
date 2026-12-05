@@ -71,6 +71,8 @@ export function analyzeProjectSources(root: string, files: ProjectFile[], inputW
   applications.sort((a, b) => a.root.localeCompare(b.root) || a.framework.localeCompare(b.framework));
   // Redact last, so nothing that leaves this function carries a literal.
   const sealedRoutes = routes.map(route => ({ ...route, ...(!isMethod(route.method) && { method: 'UNRESOLVED', status: 'UNRESOLVED' as const }), declarations: route.declarations.map(seal),
+    // Handler text is source text too; plain names carry no literal and stay as they are.
+    ...(/[("'`]/.test(route.handler) && { handler: redact(route.handler) }),
     ...(route.nestjs && { nestjs: { ...route.nestjs, authorizationDeclarations: route.nestjs.authorizationDeclarations.map(seal),
       guards: route.nestjs.guards.map(redact), roles: route.nestjs.roles.map(redactRole), facts: route.nestjs.facts.map(redact) } }) }));
   const sealedGlobals = globalDeclarations.map(item => ({ ...item, declaration: seal(item.declaration) }));
