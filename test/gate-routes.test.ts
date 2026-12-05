@@ -125,3 +125,52 @@ describe('an opt-out added by the change', () => {
     expect(() => p.check({ '.cress.json': '{"optOuts":["a b"]}' })).toThrow('optOuts');
   });
 });
+
+describe('decoys, duplicates, aliases and filter chains', () => {
+  const head = 'const express = require("express");\nconst app = express();\n';
+  const types = (waiting: Array<{ type: string }>) => waiting.map(r => r.type);
+
+  it.each([
+    ['a constant mount path', 'const prefix = "/nothing";\napp.use(prefix, requireAuth);'],
+    ['a computed mount path', 'app.use(process.env.PREFIX, requireAuth);'],
+  ])('fails on a guard moved behind %s', (_, line) => {
+    const p = repo({ 'package.json': pkg, 'app.js': express('app.use(requireAuth);\napp.get("/admin", h);') });
+    expect(p.check({ 'app.js': express(`${line}\napp.get("/admin", h);`) }).status).toBe('REVIEW_REQUIRED');
+  });
+
+  it('fails when a decoy in another file replaces a route that is no longer read', () => {
+    const p = repo({ 'package.json': pkg, 'app.js': express('app.get("/admin", requireAuth, h);') });
+    const result = p.check({ 'app.js': express('const m = "get"; app[m]("/admin", h);'), 'unused.js': `${head.replace('app', 'spare')}spare.get("/admin", requireAuth, h);\n` });
+    expect(types(result.waiting)).toContain('ROUTE_REMOVED');
+  });
+
+  it('fails when the protected one of two equal registrations is no longer read', () => {
+    const p = repo({ 'package.json': pkg, 'a.js': express('app.get("/stats", stats);'), 'b.js': express('app.get("/stats", requireAuth, stats);') });
+    expect(types(p.check({ 'b.js': express('const m = "get"; app[m]("/stats", stats);') }).waiting)).toContain('ROUTE_REMOVED');
+  });
+
+  it('fails when an unguarded registration is added beside a guarded one', () => {
+    const p = repo({ 'package.json': pkg, 'app.js': express('app.get("/admin", requireAuth, h);') });
+    expect(types(p.check({ 'app.js': express('app.get("/admin", open);\napp.get("/admin", requireAuth, h);') }).waiting)).toContain('ROUTE_SHADOWED');
+  });
+
+  it.each([
+    ['Django', 'requirements.txt', 'django\n', 'views.py', 'def pay(r):\n    pass\n', 'from django.views.decorators.csrf import csrf_exempt as hook\n@hook\ndef pay(r):\n    pass\n'],
+    ['NestJS', 'package.json', '{"dependencies":{"@nestjs/core":"1"}}', 'a.ts', 'class A {}\n', "import { Public as Open } from './p';\n@Open()\nclass A {}\n"],
+    ['a multi-line import', 'requirements.txt', 'django\n', 'views.py', 'x = 1\n', 'from django.views.decorators.csrf import (\n    csrf_exempt as hook,\n)\nx = 1\n'],
+  ])('fails on an opt-out imported under another name: %s', (_, manifestFile, manifest, file, before, after) => {
+    const p = repo({ [manifestFile]: manifest, [file]: before });
+    expect(types(p.check({ [file]: after }).waiting)).toContain('OPT_OUT_ADDED');
+  });
+
+  const pom = '<artifactId>spring-boot-starter-web</artifactId>';
+  const chain = (matcher: string, rest = '            .anyRequest().authenticated()') => `class S {\n  void c(HttpSecurity http) {\n    http.authorizeHttpRequests(a -> a\n            .requestMatchers(${matcher})\n            .permitAll()\n${rest}\n    );\n  }\n}\n`;
+  it('fails when a permitAll matcher split over lines is widened', () => {
+    const p = repo({ 'pom.xml': pom, 'S.java': chain('"/public/**"') });
+    expect(types(p.check({ 'S.java': chain('"/**"') }).waiting)).toContain('OPT_OUT_ADDED');
+  });
+  it('fails when a requirement of the filter chain is removed', () => {
+    const p = repo({ 'pom.xml': pom, 'S.java': chain('"/public/**"') });
+    expect(types(p.check({ 'S.java': chain('"/public/**"', '') }).waiting)).toContain('DECLARATION_REMOVED');
+  });
+});
