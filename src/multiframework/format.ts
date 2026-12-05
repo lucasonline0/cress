@@ -3,6 +3,7 @@ import type { ProjectDiff } from './project-diff.js';
 
 export function formatProject(analysis: ProjectAnalysis): string {
   const lines = ['cress — access overview', '', `Applications: ${analysis.applications.map(a => `${a.framework} (${a.root})`).join(', ') || 'none detected'}`, ''];
+  for (const notice of analysis.support) lines.push(`${notice.level === 'none' ? 'Not read' : 'Partially read'}: ${notice.framework ?? 'project'} ${notice.application}`, ...notice.reasons.map(reason => `  ${reason}`), '');
   if (!analysis.routes.length) lines.push('No API routes recognized.');
   for (const route of analysis.routes) {
     lines.push(`${route.method} ${route.path ?? '<unresolved>'}  ${route.framework} ${route.application}  ${route.status}  ${route.source.file}:${route.source.line}`);
