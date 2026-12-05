@@ -61,7 +61,7 @@ export function compareProjectAnalyses(before: ProjectAnalysis, after: ProjectAn
       changes.push({ type: 'UNRESOLVED_CHANGE', application: left.application, framework: left.framework, method: 'GLOBAL', path: null, before: entry(left.declaration), after: entry(right.declaration), review: 'Repeated global declarations changed in number; their identities and runtime effects require review.' });
     }
   }
-  for (const change of changes) if (change.method === 'GLOBAL') {
+  for (const change of changes) if (change.method === 'GLOBAL' && !/\.forRoutes\b/.test((change.before ?? change.after)?.expression ?? '')) {
     change.affectedRoutes = after.routes.filter(r => r.framework === change.framework && r.application === change.application).map(r => ({ method: r.method, path: r.path, source: r.source }));
   }
   const priority: Record<ProjectChange['type'], number> = { DECLARATION_REMOVED: 0, DECLARATION_MODIFIED: 1, UNRESOLVED_CHANGE: 2, ROUTE_REMOVED: 3, ROUTE_ADDED: 4, DECLARATION_ADDED: 5 };
