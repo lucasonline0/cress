@@ -1,7 +1,8 @@
-import { affected, causeSentence, commitLabel, committedLock, lockCommit, rootCauses, type RootCause } from './causes.js';
-import { compareLock, createLock, LOCK_FILE, readLock, serializeLock, type Lock, type LockChange } from './lock.js';
+import { affected, causeSentence, commitLabel, committedFile, committedLock, lockCommit, rootCauses, type RootCause } from './causes.js';
+import { compareLock, createLock, LOCK_FILE, parseLock, readLock, serializeLock, type Lock, type LockChange } from './lock.js';
 import { REDACTED } from './redact.js';
-import { loadPolicies, evaluatePolicies, type PolicyResult } from './policies.js';
+import { APPROVALS_FILE, applyApprovals, findRemovals, parseApprovals, readApprovals, type Removal } from './gate.js';
+import { loadPolicies, parsePolicies, evaluatePolicies, type PolicyResult } from './policies.js';
 import { compareProject, type ProjectDiff } from './project-diff.js';
 import { analyzeProject, type ProjectAnalysis } from './project.js';
 import { siblingAnomalies, type SiblingAnomaly } from './siblings.js';
@@ -35,20 +36,22 @@ function redactedChanges(inputPath: string, locked: Lock): { changes: LockChange
 }
 
 export interface CheckResult {
-  /** `PASS` means no difference was observed, not that access is established. */
+  /** `PASS` means nothing requires review, not that access is established. Anything else exits 3. */
   status: 'PASS' | 'REVIEW_REQUIRED' | 'UNKNOWN';
   lock: { present: boolean; changes: LockChange[] };
   causes: RootCause[]; anomalies: SiblingAnomaly[]; support: SupportNotice[];
   diff?: ProjectDiff; policies: PolicyResult[]; limits: string;
   /** What could not be compared because of redaction, or how it was. */
   redaction: string | null;
+  /** Declarations the base had and this change no longer shows. Empty without a base. */
+  removals: Removal[];
 }
 
 /** Compare the working tree with `cress.lock`, a Git revision, or both. Reads only. */
 export function checkProject(inputPath: string, base?: string): CheckResult {
   const locked = readLock(inputPath);
   if (!locked && base === undefined) throw new Error(`No ${LOCK_FILE} in ${inputPath}. Run \`cress lock ${inputPath}\` first, or pass --base <git-ref>.`);
-  const policies = loadPolicies(inputPath);
+  let policies = loadPolicies(inputPath);
   let after: ProjectAnalysis; let before: ProjectAnalysis | undefined; let diff: ProjectDiff | undefined;
   if (base === undefined) after = analyzeProject(inputPath);
   else ({ after, before, diff } = compareProject(inputPath, base));
@@ -56,14 +59,25 @@ export function checkProject(inputPath: string, base?: string): CheckResult {
   const reference = locked ?? createLock(before!);
   const hidden = locked && base === undefined ? redactedChanges(inputPath, locked) : { changes: [], note: null };
   const changes = [...compareLock(reference, current), ...hidden.changes];
+  let removals: Removal[] = [];
+  if (base !== undefined) {
+    const baseLock = committedFile(inputPath, base, LOCK_FILE);
+    const baseApprovals = committedFile(inputPath, base, APPROVALS_FILE);
+    const basePolicies = committedFile(inputPath, base, '.cress.json');
+    removals = applyApprovals(findRemovals(before!, after, baseLock === null ? null : parseLock(baseLock)), readApprovals(inputPath), baseApprovals === null ? [] : parseApprovals(baseApprovals));
+    // A change cannot drop the policy it would violate.
+    const known = new Set(policies.map(p => JSON.stringify(p)));
+    if (basePolicies !== null) policies = [...policies, ...parsePolicies(basePolicies).filter(p => !known.has(JSON.stringify(p)))];
+  }
   const results = evaluatePolicies(policies, after, before);
-  const review = (locked !== null && changes.length > 0) || results.some(r => r.status === 'REVIEW_REQUIRED');
+  const review = (locked !== null && changes.length > 0) || removals.some(r => !r.approval) || results.some(r => r.status === 'REVIEW_REQUIRED');
+  const unknown = after.support.some(n => n.level === 'none') || results.some(r => r.status === 'UNKNOWN');
   return {
-    status: review ? 'REVIEW_REQUIRED' : after.support.some(n => n.level === 'none') ? 'UNKNOWN' : 'PASS',
+    status: review ? 'REVIEW_REQUIRED' : unknown ? 'UNKNOWN' : 'PASS',
     lock: { present: locked !== null, changes: locked ? changes : [] },
     causes: rootCauses(inputPath, base ?? lockCommit(inputPath), changes, current),
     anomalies: siblingAnomalies(after), support: after.support,
-    ...(diff && { diff }), policies: results, limits: LIMITS, redaction: hidden.note,
+    ...(diff && { diff }), policies: results, limits: LIMITS, redaction: hidden.note, removals,
   };
 }
 
@@ -89,12 +103,13 @@ export function lockStatus(inputPath: string): LockStatus {
 
 const route = (method: string, path: string | null) => `${method} ${path ?? '<unresolved>'}`;
 const changeLine = (c: LockChange) => `${c.type} ${c.application} ${c.method === 'GLOBAL' ? 'GLOBAL' : route(c.method, c.path)}${c.previousPath !== undefined ? ` (was ${c.previousPath ?? '<unresolved>'})` : ''}${c.previousHandler ? ` (handler was ${c.previousHandler})` : ''}${c.guard ? ` ${c.guard.expression}` : ''} [${c.file}]`;
-const headline: Record<CheckResult['status'], string> = { PASS: 'No differences that require review were observed.', REVIEW_REQUIRED: 'Review required.', UNKNOWN: 'Evidence unknown: part of this project was not read.' };
+const headline: Record<CheckResult['status'], string> = { PASS: 'No differences that require review were observed.', REVIEW_REQUIRED: 'Review required.', UNKNOWN: 'Evidence unknown: part of this project or an expected declaration could not be established.' };
 
 /** A passing exit code must not read as "nothing to look at" when something below asks for review. */
 function summary(result: CheckResult): string {
   if (result.status !== 'PASS') return headline[result.status];
   const pending = [
+    result.removals.length && `${result.removals.length} approved removal(s) need reading`,
     result.diff?.changes.length && `${result.diff.changes.length} change(s) against the base need reading`,
     result.anomalies.length && `${result.anomalies.length} sibling difference(s) need reading`,
   ].filter(Boolean);
@@ -105,6 +120,8 @@ export function formatCheck(result: CheckResult): string {
   const lines = ['cress — authorization check', '', `${result.status}: ${summary(result)}`];
   for (const notice of result.support) lines.push('', `${notice.level === 'none' ? 'Not read' : 'Partially read'}: ${notice.framework ?? 'project'} ${notice.application}`, ...notice.reasons.map(r => `  ${r}`));
   if (result.lock.present) lines.push('', result.lock.changes.length ? `${result.lock.changes.length} difference(s) from ${LOCK_FILE}` : `No differences from ${LOCK_FILE}.`, ...[...new Set(result.lock.changes.map(c => `  ${changeLine(c)}`))]);
+  if (result.removals.length) lines.push('', 'Removed against the base', ...result.removals.map(r => `  ${r.id} ${r.type} ${route(r.method, r.path)} ${r.declaration} [${r.file}] ${r.approval ? `approved: ${r.approval.reason.replace(/\s+/g, ' ')}` : 'not approved'}`));
+  if (result.removals.some(r => !r.approval)) lines.push(`  Approve with: cress approve <path> --base <ref> --id <id> --reason "<why>". Entries are written to ${APPROVALS_FILE}.`);
   if (result.causes.length) lines.push('', 'Root causes', ...result.causes.flatMap(c => [`  ${causeSentence(c)}`, `    ${commitLabel(c.commit)}`]));
   if (result.anomalies.length) lines.push('', 'Sibling routes: review required', ...result.anomalies.map(a => `  ${route(a.method, a.path)} does not declare ${a.expression}; ${a.declaring} of ${a.siblings} sibling routes under ${a.resource} do. [${a.source.file}:${a.source.line}]`));
   if (result.diff) lines.push('', `${result.diff.changes.length} change(s) against ${result.diff.base}`, ...result.diff.changes.map(c => `  ${c.type} ${c.framework} ${c.application} ${route(c.method, c.path)}`));
@@ -126,6 +143,7 @@ export function formatCheckMarkdown(result: CheckResult): string {
     if (rows.length > 50) lines.push(`- ${rows.length - 50} more not shown; run \`cress check\` locally.`);
   };
   section('Not fully read', result.support.map(n => `- ${n.level === 'none' ? 'Not read' : 'Partially read'}: ${code(n.application)} ${n.framework ?? ''}: ${n.reasons.slice(0, 3).map(code).join(', ')}`));
+  section('Removed against the base', result.removals.map(r => `- ${code(r.id)} ${r.type} ${r.method} ${code(r.path ?? '<unresolved>')} ${r.declaration ? code(r.declaration) : ''} in ${code(r.file)}: ${r.approval ? `approved, ${code(r.approval.reason)}` : '**not approved**'}`));
   section('Root causes', result.causes.map(c => `- ${c.global ? 'Global declaration' : 'Declaration'} ${code(c.expression)} ${c.direction === 'removed' ? 'removed from' : 'added in'} ${code(c.file)}: ${affected(c)} (${c.commit.state === 'committed' ? `${code(c.commit.hash)} ${code(c.commit.subject)}` : commitLabel(c.commit)})`));
   section('Differences from cress.lock', result.lock.changes.map(c => `- ${c.type} ${code(c.application)} ${c.method} ${code(c.path ?? '<unresolved>')}${c.guard ? ` ${code(c.guard.expression)}` : ''} in ${code(c.file)}`));
   section('Changes against the base', (result.diff?.changes ?? []).map(c => `- ${c.type} ${code(c.application)} ${c.method} ${code(c.path ?? '<unresolved>')}${c.before?.expression && c.method !== 'GLOBAL' && c.type.startsWith('DECLARATION') ? ` ${code(c.before.expression)}` : ''}`));

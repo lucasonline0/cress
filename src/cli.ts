@@ -9,6 +9,7 @@ import path from 'node:path';
 import { loadPolicies } from './multiframework/policies.js';
 import { checkProject, formatCheck, formatCheckMarkdown } from './multiframework/check.js';
 import { createLock, readLock, writeLock } from './multiframework/lock.js';
+import { writeApprovals } from './multiframework/gate.js';
 import { generateRoleTests } from './multiframework/role-tests.js';
 import { detectTestRunners } from './multiframework/test-runner.js';
 import type { TestRunner } from './multiframework/experience.js';
@@ -72,7 +73,26 @@ program.command('check').description('Compare the project with cress.lock, or wi
     try {
       const result = checkProject(inputPath, options.base);
       process.stdout.write(options.format === 'json' ? `${JSON.stringify(result, null, 2)}\n` : options.format === 'markdown' ? formatCheckMarkdown(result) : formatCheck(result));
-      if (result.status === 'REVIEW_REQUIRED') process.exitCode = 3;
+      if (result.status !== 'PASS') process.exitCode = 3;
+    } catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
+  });
+program.command('approve').description('Record in cress.approvals.json why a declaration removed against a base is accepted.')
+  .argument('<path>', 'project directory')
+  .requiredOption('--base <git-ref>', 'the same revision given to check')
+  .requiredOption('--id <id...>', 'removal id printed by check')
+  .requiredOption('--reason <text>', 'why the removal is accepted')
+  .action((inputPath: string, options: { base: string; id: string[]; reason: string }) => {
+    const reason = options.reason.trim();
+    if (!reason || reason.length > 500) { console.error('Give a reason of 1 to 500 characters.'); process.exitCode = 2; return; }
+    try {
+      const { removals } = checkProject(inputPath, options.base);
+      const selected = options.id.map(id => {
+        const removal = removals.find(r => r.id === id && !r.approval);
+        if (!removal) throw new Error(`No unapproved removal with id ${id} against ${options.base}.`);
+        return removal;
+      });
+      const file = writeApprovals(path.resolve(inputPath), selected, reason, options.base);
+      process.stdout.write(`Recorded ${selected.length} approval(s) in ${file}. Protect this file with CODEOWNERS: the entry records a decision and does not authorize it.\n`);
     } catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
   });
 program.command('report').description('Write an offline HTML authorization comparison report.')
