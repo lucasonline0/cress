@@ -35,5 +35,6 @@ runs:
         CRESS_FAIL: ${{ inputs.fail-on-review }}
         CRESS_COMMENT: ${{ inputs.comment }}
         CRESS_PR: ${{ github.event.pull_request.number }}
+        CRESS_HEAD: ${{ github.event.pull_request.head.sha }}
         GH_TOKEN: ${{ inputs.github-token }}
       run: bash "${{ github.action_path }}/scripts/action.sh"
