@@ -37,8 +37,12 @@ printf '\n::%s::\n' "$token"
 # 3 means review required; anything else that is not 0 is a failed analysis, never a clean result.
 if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
   echo "::error::cress check could not complete (exit $status)."
-  if $commenting && existing=$(earlier) && [ -n "$existing" ]; then
-    retract "$existing" "The check could not complete." || echo "::error::The earlier pull request comment is out of date and could not be replaced."
+  if $commenting; then
+    if ! existing=$(earlier); then
+      echo "::error::Could not list pull request comments, so an earlier result may be out of date."
+    elif [ -n "$existing" ]; then
+      retract "$existing" "The check could not complete." || echo "::error::The earlier pull request comment is out of date and could not be replaced."
+    fi
   fi
   exit "$status"
 fi
