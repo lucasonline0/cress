@@ -174,3 +174,68 @@ describe('decoys, duplicates, aliases and filter chains', () => {
     expect(types(p.check({ 'S.java': chain('"/public/**"', '') }).waiting)).toContain('DECLARATION_REMOVED');
   });
 });
+
+describe('bypasses of the registration fixes', () => {
+  const protectedRoute = 'app.get("/admin/users", requireAuth, list);';
+  const loop = 'for (const [m, p, f] of [["get", "/admin/users", list]]) app[m](p, f);';
+
+  it('fails when a decoy stands in and the application is now only partly read', () => {
+    const p = repo({ 'package.json': pkg, 'app.js': express(protectedRoute) });
+    const result = p.check({ 'app.js': express(loop), 'decoy.js': express(`${protectedRoute}\napp.get(dynamicPath, ping);`) });
+    expect(result.status).toBe('REVIEW_REQUIRED');
+    expect(result.waiting.map(r => r.type)).toContain('ROUTE_UNREAD');
+  });
+
+  it.each([
+    ['an array', "app.use(['/zzz'], requireAuth);"],
+    ['a regular expression', 'app.use(/^\\/zzz/, requireAuth);'],
+    ['a call', "app.use(String('/zzz'), requireAuth);"],
+    ['a condition', "app.use(flag ? '/zzz' : '/', requireAuth);"],
+  ])('fails on a mount path written as %s', (_, line) => {
+    const p = repo({ 'package.json': pkg, 'app.js': express('app.use(requireAuth);\napp.get("/admin/users", list);') });
+    expect(p.check({ 'app.js': express(`${line}\napp.get("/admin/users", list);`) }).status).toBe('REVIEW_REQUIRED');
+  });
+
+  it.each([
+    ['CommonJS', "const { P } = require('./paths');", "exports.P = '/admin';", "exports.P = '/zzz';"],
+    ['a module object', "const paths = require('./paths');\nconst P = paths.P;", "module.exports = { P: '/admin' };", "module.exports = { P: '/zzz' };"],
+    ['ES modules', "import { P } from './paths';", "export const P = '/admin';", "export const P = '/zzz';"],
+  ])('fails when an imported mount path changes: %s', (_, load, before, after) => {
+    const p = repo({ 'package.json': pkg, 'paths.js': before, 'app.js': express(`${load}\napp.use(P, requireAuth);\napp.get("/admin/users", list);`) });
+    expect(p.check({ 'paths.js': after }).status).toBe('REVIEW_REQUIRED');
+  });
+
+  it.each([
+    ['a catch-all method', protectedRoute, `app.all("/admin/users", list);\n${protectedRoute}`],
+    ['another parameter name', 'app.get("/u/:id", requireAuth, show);', 'app.get("/u/:x", show);\napp.get("/u/:id", requireAuth, show);'],
+  ])('fails when a route is shadowed by %s', (_, before, after) => {
+    const p = repo({ 'package.json': pkg, 'app.js': express(before) });
+    expect(p.check({ 'app.js': express(after) }).waiting.map(r => r.type)).toContain('ROUTE_SHADOWED');
+  });
+
+  const pom = '<artifactId>spring-boot-starter-web</artifactId>';
+  const chain = (body: string) => `class S {\n  void c(HttpSecurity http) {\n    http.authorizeHttpRequests(a -> a\n${body}\n    );\n  }\n}\n`;
+  // A controller makes the project readable, so a harmless change can end in PASS.
+  const controller = '@RestController\nclass C { @GetMapping("/a") String a() { return ""; } }\n';
+  const spring = (before: string, after: string) => { const p = repo({ 'pom.xml': pom, 'C.java': controller, 'S.java': chain(before) }); return p.check({ 'S.java': chain(after) }); };
+  it.each([
+    ['several matcher lines', '.requestMatchers("/public/a",\n"/public/b").permitAll()', '"/public/a"', '"/**"'],
+    ['several matcher lines and a role', '.requestMatchers("/**",\n"/b").hasRole("ADMIN")', '"/**"', '"/nothing"'],
+    ['a trailing dot', '.requestMatchers("/public/**").\npermitAll()', '"/public/**"', '"/**"'],
+    ['a comment ending in a semicolon', '.requestMatchers("/public/**") // open;\n.permitAll()', '"/public/**"', '"/**"'],
+    ['a comment ending in a brace', '.requestMatchers("/public/**") // open {\n.permitAll()', '"/public/**"', '"/**"'],
+  ])('fails when a filter-chain matcher widens across %s', (_, body, from, to) => {
+    expect(spring(body, body.replace(from, to)).status).toBe('REVIEW_REQUIRED');
+  });
+
+  it('stays quiet when a comment or a stricter matcher is added above', () => {
+    const body = '.requestMatchers("/public/**").permitAll()\n.requestMatchers("/admin/**").hasRole("ADMIN")\n.anyRequest().authenticated()';
+    expect(spring(body, `// the order matters\n.requestMatchers("/private/**").denyAll()\n${body}`).status).toBe('PASS');
+  });
+
+  it('fails on a new use of an alias the base already imported', () => {
+    const nest = '{"dependencies":{"@nestjs/core":"1"}}';
+    const p = repo({ 'package.json': nest, 'c.ts': "import { Public as Open } from './d';\nclass C { a() {} }\n" });
+    expect(p.check({ 'c.ts': "import { Public as Open } from './d';\nclass C { @Open() a() {} }\n" }).waiting.map(r => r.type)).toContain('OPT_OUT_ADDED');
+  });
+});
