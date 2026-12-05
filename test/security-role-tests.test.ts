@@ -29,7 +29,7 @@ describe('role tests never send a credential elsewhere', () => {
   }
 
   const hostile = (port: number) => [
-    `//127.0.0.2:\t${port}/x`, `/\\127.0.0.2:\t${port}/x`, `/\t/127.0.0.2:\t${port}/x`, `/\n/127.0.0.2/x`, '//attacker.example/x',
+    `//[::1]:\t${port}/x`, `/\\[::1]:\t${port}/x`, `/\t/[::1]:\t${port}/x`, `/\n/127.0.0.2/x`, '//attacker.example/x',
     '///attacker.example/x', '\\\\attacker.example\\x', 'http://attacker.example/x', ' //attacker.example/x', '@attacker.example/x', 'x',
   ];
   it('generates no case for a path that is not a plain absolute path', () => {
@@ -39,7 +39,7 @@ describe('role tests never send a credential elsewhere', () => {
     }
   });
   it('checks the resolved URL even if the file is edited to carry a hostile path', async () => {
-    const other = await serve('127.0.0.2', (_q, s) => { s.statusCode = 403; s.end(); });
+    const other = await serve('::1', (_q, s) => { s.statusCode = 403; s.end(); });
     const local = await serve('127.0.0.1', (_q, s) => { s.statusCode = 403; s.end(); });
     for (const routePath of hostile(other.port).slice(0, 4)) {
       const code = generate('/placeholder').code.replace('"path": "/placeholder"', `"path": ${JSON.stringify(routePath)}`);
@@ -49,9 +49,9 @@ describe('role tests never send a credential elsewhere', () => {
     expect([other.seen, local.seen]).toEqual([[], []]);
   }, 60_000);
   it('does not follow a redirect, and the redirect does not count as refused or allowed', async () => {
-    const other = await serve('127.0.0.2', (_q, s) => { s.statusCode = 403; s.end(); });
+    const other = await serve('::1', (_q, s) => { s.statusCode = 403; s.end(); });
     for (const status of [301, 302, 303, 307, 308]) {
-      const local = await serve('127.0.0.1', (_q, s) => { s.writeHead(status, { location: `http://127.0.0.2:${other.port}/stolen` }); s.end(); });
+      const local = await serve('127.0.0.1', (_q, s) => { s.writeHead(status, { location: `http://[::1]:${other.port}/stolen` }); s.end(); });
       expect([status, await execute(generate('/a').code, { CRESS_TEST_BASE_URL: `http://127.0.0.1:${local.port}` }), local.seen.length]).toEqual([status, 1, 1]);
     }
     expect(other.seen).toEqual([]);
