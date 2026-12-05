@@ -6,11 +6,65 @@ Cress is a local-first desktop tool for exploring route authorization declaratio
 
 ## Desktop application
 
-Download the appropriate unsigned package from the artifacts of a successful [GitHub Actions run](https://github.com/lucasonline0/cress/actions). Linux builds produce an AppImage; Windows and macOS builds are attempted in CI. Platform availability depends on the corresponding job succeeding. On Linux, the official one-command installer adds an application-menu entry and handles later AppImage updates. Standalone AppImages can also be launched manually after making them executable. AppImage requires a compatible Linux desktop and FUSE; it can also be extracted with `--appimage-extract`. Unsigned Windows and macOS builds may trigger SmartScreen or Gatekeeper warnings.
+Download the unsigned package for your system from the [latest release](https://github.com/lucasonline0/cress/releases/latest): an AppImage for Linux, an `.exe` for Windows and a `.zip` for Apple silicon Macs. Interface tests run only on Linux. On Linux, the official one-command installer adds an application-menu entry and handles later AppImage updates. Standalone AppImages can also be launched manually after making them executable. AppImage requires a compatible Linux desktop and FUSE; it can also be extracted with `--appimage-extract`. Unsigned Windows and macOS builds may trigger SmartScreen or Gatekeeper warnings.
 
-Choose **Open a project** and select a project directory. The access explorer searches routes and shows declarations with source locations. In **Git changes**, enter a local branch, tag, or commit and compare it with the working tree. Git must be installed for comparisons; scanning does not require Git. Export scan JSON from the overview, or diff JSON and offline HTML from the changes view. Choose an export destination outside the analyzed project.
+Choose **Open a project** and select a project directory. The access explorer searches routes and shows declarations with source locations. In **Authorization Review**, under **Git changes**, enter a local branch, tag, or commit and compare it with the working tree. Git must be installed for comparisons; scanning does not require Git. Export scan JSON from the overview, or diff JSON and offline HTML from that view. Choose an export destination outside the analyzed project.
 
 Analysis stays on your computer and does not execute the project. Dynamic expressions, custom decorators, global guards, middleware, and runtime policy behavior can make effective authorization unknown. No missing guard or removed declaration proves that a route is public or vulnerable. Git comparison does not fetch remotes. Source symlinks are skipped.
+
+## Authorization lockfile
+
+`cress.lock` records, for every route, the method, path, handler, source file and declarations observed. Commit it, then review what changes against it.
+
+```sh
+node dist/cli.js lock path/to/project     # writes path/to/project/cress.lock
+node dist/cli.js check path/to/project    # exit 3 when the project differs from the lock
+```
+
+The file is deterministic: no timestamps, line numbers or absolute paths. `check` reports guard removals and additions, reordered declarations, handler changes, added, removed and moved routes, and groups them into root causes with the file and, when Git can tell, the commit. It also lists a route that lacks a declaration its siblings share, always as review required and without changing the exit code; that comparison relies on names. `lock` is the only analysis command that writes into the project.
+
+In the desktop app the same results are under **Authorization Review**, in the **Lockfile** and **Sibling routes** tabs.
+
+When part of a project cannot be read, the CLI and the app say "Partially read" or "Not read" with the reasons before any result. A route missing from a partial read is not evidence that it was removed.
+
+### Role tests
+
+With roles saved in the Access Matrix and a `cress.lock`, `cress role-tests path/to/project --output roles.test.mjs` writes a `node:test` file. Run it against a server on your machine:
+
+```sh
+CRESS_TEST_BASE_URL=http://localhost:3000 CRESS_ROLE_ADMIN='Bearer …' node --test roles.test.mjs
+```
+
+It refuses any host other than this machine, skips cases that lack a credential or path parameter, and sends real requests: use disposable data. Requests other than GET, HEAD and OPTIONS are sent only with `CRESS_ALLOW_WRITES=1`. "allow" expects a 2xx status and "deny" expects 401 or 403; neither checks the response body.
+
+### GitHub Action
+
+The repository ships a composite action that comments the authorization diff on a pull request. It has been run on GitHub in a private test repository. The tag used below exists only once 0.10.0-beta.1 is released.
+
+The comment names the commit it checked. A failed analysis, or a report that cannot be published, replaces the earlier comment and fails the job; long sections are cut with a count of what is left out. On fork pull requests the token is read-only, so there is only a warning.
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: cress-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  cress:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: lucasonline0/cress@v0.10.0-beta.1
+```
+
+Inputs: `path`, `base`, `fail-on-review`, `comment`, `github-token`. Each `path` keeps its own comment. Pin a release tag or a commit, never `main`.
+
+Use the `pull_request` event. **Do not use `pull_request_target`**: it hands a write token and secrets to a job that reads files from the pull request. The `concurrency` block stops an older run from finishing last and overwriting a newer result. If the job is cancelled or fails before the check runs, an earlier comment stays: trust the commit it names and the job status, not the comment alone.
 
 ## Analysis coverage and limitations
 
@@ -19,7 +73,7 @@ Cress discovers applications from dependency manifests, and can find NestJS cont
 - **NestJS:** literal controller and HTTP method decorators, guards, roles, public markers and observed global guard or metadata declarations. Dynamic expressions and custom semantics require review.
 - **Next.js:** App Router `app/api/**/route` and Pages Router `pages/api/**` files, including supported JavaScript and TypeScript extensions and dynamic segments. Pages Router methods are unresolved except for supported explicit switch cases with a rejecting default. Authorization-related calls and middleware matcher declarations are observations, not proof of enforcement. Middleware applicability, indirect exports and runtime behavior are not fully resolved.
 - **Go/Chi:** direct router registrations and lexically nested route groups, middleware, and route-local `With` chains. Same-function named mounts and direct router-parameter helpers within the local Go module are recognized; dynamic registrations, other mounts, router aliases, indirect cross-package construction and custom middleware behavior may be unresolved. Go itself is not required to run Cress.
-- **Hono, Express, Fastify, Koa, Elysia:** verb registrations on routers created in source, prefixes and mounts across relative imports, ordered middleware, plugin hooks, and register helpers named `app`, `router`, `server` or `fastify`. Package aliases, computed paths and factory-built routers may be unresolved.
+- **Hono, Express, Fastify, Koa, Elysia:** verb registrations on routers created in source, prefixes and mounts across relative imports, ordered middleware, plugin hooks, and register helpers named `app`, `router`, `server` or `fastify`. Package aliases, computed paths may be unresolved. Factory-built routers and Hono `openapi()` registrations are read when the factory is in the project.
 - **Gin, Echo, Fiber, Gorilla Mux:** direct registrations, groups and subrouters, `Use` and per-route middleware, and helpers that receive a router.
 - **FastAPI, Flask:** route decorators, routers and blueprints with prefixes, dependencies, and view decorators. **Django:** `urlpatterns` with `path`, `re_path` and `include`, view decorators and permission classes; viewset router registrations require review.
 - **Spring:** controller mapping annotations and security annotations. Security filter chain matchers are not applied to individual routes.
@@ -98,7 +152,27 @@ Add a `.cress.json` at the project root. Policies match an exact framework, meth
 }
 ```
 
-Run `cress check . --base main`, or add `--format json` for machine-readable output. `PASS` means all declarations were observed, not that runtime access is proven. `REVIEW_REQUIRED` means an expected declaration observed at the baseline is no longer observed on the matching route. `UNKNOWN` means the route or declaration could not be established with sufficient coverage. Other authorization may exist. Exit codes: `0` for no verified divergence (including unknowns), `3` for a review-required divergence, `1` for an analysis, Git or configuration error, and `2` for invalid command options.
+Run `cress check . --base main`, or add `--format json` for machine-readable output. `PASS` means all declarations were observed, not that runtime access is proven. `REVIEW_REQUIRED` means an expected declaration observed at the baseline is no longer observed on the matching route. `UNKNOWN` means the route or declaration could not be established with sufficient coverage. Other authorization may exist. Exit codes: `0` only for `PASS`, `3` for `REVIEW_REQUIRED` or `UNKNOWN`, `1` for an analysis, Git or configuration error, and `2` for invalid command options. Other route and declaration changes against `--base` are listed even when the exit code is `0`.
+
+### Removed declarations
+
+With `--base`, `check` compares the head source with the base source and the base `cress.lock`, so updating or deleting the lock in the same change does not hide a removal. It exits `3` when a declaration is gone (a replaced or changed one counts; reordering does not), or when a route that was read at the base can no longer be read. A route that had a declaration (its own, inherited or global) and is no longer read at the same method and path also exits `3`, with `ROUTE_REMOVED`: Cress cannot tell a deleted route from one registered in a way it does not read, such as `app['delete']`, an alias, a loop, a helper, or code moved into `build/` or `vendor/`. Deleting or renaming a protected route therefore needs approval; a route with no declaration does not. Policies from the base and the head `.cress.json` both apply.
+
+Adding an opt-out exits `3` with `OPT_OUT_ADDED`. The built-in names are `Public`, `AllowAnonymous`, `permitAll`, `PermitAll`, `csrf_exempt`, `SkipAuth` and `IsPublic`, searched in source code outside comments, strings and imports. Add your own in `.cress.json` as `"optOuts": ["AllowGuests"]`; the base and head lists are joined, so a change can never shorten them.
+
+Moving a protected route to another file also needs approval.
+
+**Cress reads source and does not run it.** A protection that stays written but stops applying passes: a registration put behind `if (…)`, after a `return` or inside a function nobody calls. A changed import of a guard (the same name now pointing to something else) and a changed guard body are not detected either. Review those changes yourself. Every `check` result and pull request comment says so, including a passing one.
+
+**Not detected:** a new route registered in a way Cress does not read. It never appears, so nothing compares it. An opt-out under a name that is not listed is not detected either, nor one in an ignored directory.
+
+To record that a removal is intended, commit the entry written by:
+
+```sh
+node dist/cli.js approve . --base main --id <id> --reason "Why this is intended"
+```
+
+`check` prints each id. Only entries absent from the base `cress.approvals.json` count. The author of a pull request can write this file: it records a decision, it does not authorize it. Protect `cress.approvals.json`, `.cress.json` and `.github/workflows/` with `CODEOWNERS` and require code owner review. The desktop app does not show this gate.
 
 Example GitHub Actions step (ensure the base branch is fetched):
 

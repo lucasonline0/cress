@@ -81,8 +81,14 @@ function joinPaths(controller: string | null, handler: string | null): string | 
 function sourceLocation(source: SourceFile, root: string, line: number): SourceLocation {
   return { file: path.relative(root, source.getFilePath()).split(path.sep).join('/'), line };
 }
+/** Decorators imported from `@nestjs/swagger` document the API; they declare no access rule. */
+function documentationOnly(source: SourceFile): Set<string> {
+  return new Set(source.getImportDeclarations().filter((item) => item.getModuleSpecifierValue() === '@nestjs/swagger')
+    .flatMap((item) => item.getNamedImports().map((named) => named.getAliasNode()?.getText() ?? named.getName())));
+}
 function declarations(node: ClassDeclaration | MethodDeclaration, scope: 'controller' | 'handler', source: SourceFile, root: string): AuthorizationDeclaration[] {
-  return node.getDecorators().filter((decorator) => decorator.getName() !== 'Controller' && !Object.hasOwn(routeMethods, decorator.getName())).map((decorator) => {
+  const documentation = documentationOnly(source);
+  return node.getDecorators().filter((decorator) => decorator.getName() !== 'Controller' && !Object.hasOwn(routeMethods, decorator.getName()) && !documentation.has(decorator.getName())).map((decorator) => {
     const kind = decorator.getName();
     const recognized = accessDecorators.has(kind);
     const roleValues = kind === 'Roles' ? literalArguments(decorator) : null;
@@ -100,6 +106,7 @@ function findGlobalDeclarations(source: SourceFile, root: string): Authorization
     const callName = expression.getKind() === SyntaxKind.PropertyAccessExpression
       ? expression.asKindOrThrow(SyntaxKind.PropertyAccessExpression).getName()
       : expression.getText();
+    if (callName === 'forRoutes' && /\.apply\s*\(/.test(call.getText())) result.push({ scope: 'global', kind: 'MiddlewareConsumer', expression: call.getText().replace(/\s+/g, ' '), source: sourceLocation(source, root, call.getStartLineNumber()), semantics: 'UNKNOWN' });
     if (callName === 'useGlobalGuards') result.push({ scope: 'global', kind: 'useGlobalGuards', expression: call.getText(), source: sourceLocation(source, root, call.getStartLineNumber()), semantics: 'UNKNOWN' });
   }
   for (const identifier of source.getDescendantsOfKind(SyntaxKind.Identifier)) {
@@ -139,7 +146,7 @@ function analyzeSource(source: SourceFile, root: string, hasGlobalDeclarations: 
       if (isPublic) warningsForRoute.push('@Public marker found by name; its runtime semantics are not verified.');
       if (guards.length) warningsForRoute.push('A guard is declared locally; its behavior and any global authorization policy are not evaluated.');
       if (!guards.length && !roles.length && !isPublic) warningsForRoute.push('No recognized local access declaration was found; absence does not establish that this route is public.');
-      const unknownDecorators = [...controller.getDecorators(), ...method.getDecorators()].map((item) => item.getName()).filter((name) => name !== 'Controller' && !Object.hasOwn(routeMethods, name) && !accessDecorators.has(name));
+      const unknownDecorators = [...controller.getDecorators(), ...method.getDecorators()].map((item) => item.getName()).filter((name) => name !== 'Controller' && !Object.hasOwn(routeMethods, name) && !accessDecorators.has(name) && !documentationOnly(source).has(name));
       if (unknownDecorators.length) warningsForRoute.push(`Uninterpreted controller or handler decorators: ${[...new Set(unknownDecorators)].join(', ')}.`);
       if (hasGlobalDeclarations) warningsForRoute.push('Global authorization declarations were observed in scanned source; route scope and behavior are not established.');
       const unresolvedPath = rawPrefix === null || rawHandler === null;

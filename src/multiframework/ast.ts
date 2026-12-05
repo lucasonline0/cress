@@ -28,8 +28,8 @@ export function literal(node: Node | undefined): string | null {
   return match[2]!;
 }
 export function short(text: string): string {
-  const flat = text.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/[^\n]*/g, '$1').replace(/\s+/g, ' ').trim();
-  return flat.length > 160 ? `${flat.slice(0, 157)}…` : flat;
+  // Strings are skipped so that "//" inside one is not read as a comment. Nothing is truncated: comparisons need it all.
+  return text.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|(^|\s)\/\/[^\n]*/g, (_, string, space) => string ?? space ?? '').replace(/\s+/g, ' ').trim();
 }
 
 const authWords = /(auth|permi|role|session|guard|access|acess|exigir|autoriz|autentic|sess[aã]o|jwt|token|polic|login|logged|ability|current_?user|principal|acl\b|forbid|unauthor|protect|secure|verify|tenant|owner|admin)/i;

@@ -1,7 +1,8 @@
+import { unrelatedToAccess } from './noise.js';
 import path from 'node:path';
 import { all, field, kid, kids, line, literal, looksLikeCheck, parseSource, short, type Node } from './ast.js';
 import type { ProjectFile } from './detection.js';
-import { RouterGraph, type Observed, type RouteResult, type Router } from './graph.js';
+import { RouterGraph, type DeclarationKind, type Observed, type RouteResult, type Router } from './graph.js';
 
 export type NodeFramework = 'hono' | 'express' | 'fastify' | 'koa' | 'elysia';
 const modules: Record<NodeFramework, RegExp> = { hono: /^(?:hono(?:\/.*)?|@hono\/.*)$/, express: /^express$/, fastify: /^fastify$/, koa: /^(?:koa|@koa\/router|koa-router)$/, elysia: /^elysia$/ };
@@ -58,8 +59,13 @@ function property(object: Node | undefined, name: string): Node | undefined {
 function isFunction(node: Node): boolean { return ['arrow_function', 'function_expression', 'function', 'function_declaration', 'generator_function'].includes(String(node.kind())); }
 
 function resolveImport(from: string, specifier: string, files: Set<string>): string | undefined {
-  if (!specifier.startsWith('.')) return undefined;
-  const target = path.posix.join(path.posix.dirname(from), specifier);
+  const alias = specifier.match(/^[@~]\/(.+)$/)?.[1];
+  if (!alias && !specifier.startsWith('.')) return undefined;
+  // `@/` and `~/` conventionally point at the application's source directory.
+  const targets = alias ? [`src/${alias}`, alias] : [path.posix.join(path.posix.dirname(from), specifier)];
+  return targets.map(target => resolveFile(target, files)).find(Boolean);
+}
+function resolveFile(target: string, files: Set<string>): string | undefined {
   const bare = target.replace(/\.(?:js|jsx|mjs|cjs)$/, '');
   return [target, ...['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'].map(ext => bare + ext), ...['/index.ts', '/index.js'].map(ext => bare + ext)].find(candidate => files.has(candidate));
 }
@@ -123,6 +129,43 @@ export function analyzeNodeSources(framework: NodeFramework, files: ProjectFile[
   }
   if (!usesFramework) return { routes: [], warnings: graph.warnings };
   const kinds = constructors[framework];
+  interface Factory { app: boolean; uses: Array<{ module: Module; node: Node }> }
+  const factoryBodies = new Set<string>();
+  /** A project function that returns a new router, such as `createApp()`. */
+  function factoryOf(module: Module, name: string, seen = new Set<string>()): Factory | undefined {
+    const imported = module.imports.get(name);
+    const owner = imported ? parsed.get(imported.target) : module;
+    if (!owner) return undefined;
+    const local = imported ? owner.exports.get(imported.name) ?? imported.name : name;
+    const fn = owner.functions.get(local);
+    const id = `${owner.file}:${local}`;
+    if (!fn || seen.has(id)) return undefined;
+    seen.add(id);
+    const body = field(fn, 'body'); if (!body) return undefined;
+    const build = (expression: Node): Factory | undefined => {
+      const { base } = chainOf(expression);
+      const made = constructorName(base);
+      if (!made) return undefined;
+      if (kinds.app.test(made) || (kinds.router.source !== '^$' && kinds.router.test(made))) return { app: kinds.app.test(made), uses: [] };
+      return base.kind() === 'call_expression' ? factoryOf(owner, made, seen) : undefined;
+    };
+    const returns = body.kind() === 'statement_block' ? all(body, 'return_statement').map(item => kids(item)[0]).filter((item): item is Node => !!item) : [body];
+    for (const returned of returns) {
+      const { base } = chainOf(returned);
+      const variable = base.kind() === 'identifier' ? all(body, 'variable_declarator').find(item => field(item, 'name')?.text() === base.text()) : undefined;
+      const value = variable ? field(variable, 'value') : returned;
+      const made = value && build(value);
+      if (!made) continue;
+      const chains = [returned, ...(value && value !== returned ? [value] : []), ...(variable ? all(body, 'expression_statement').map(item => kids(item)[0]!).filter(item => chainOf(item).base.text() === base.text()) : [])];
+      const uses = chains.flatMap(item => chainOf(item).calls).filter(call => call.name === 'use').flatMap(call => call.args).filter(arg => !literal(arg)).map(node => ({ module: owner, node }));
+      factoryBodies.add(`${owner.file}:${fn.range().start.index}`);
+      return { app: made.app, uses: [...made.uses, ...uses] };
+    }
+    return undefined;
+  }
+  /** Routers built by a factory, with the middleware the factory registers. */
+  const factoryRouters = new Map<string, Factory>();
+  const factoryCall = (module: Module, base: Node) => base.kind() === 'call_expression' && field(base, 'function')?.kind() === 'identifier' ? factoryOf(module, field(base, 'function')!.text()) : undefined;
   /** Routers declared as variables, plus functions that receive a router (plugins and register helpers). */
   const functionRouters = new Map<string, string>();
   const key = (module: Module, node: Node) => `${module.file}:${node.range().start.index}`;
@@ -132,12 +175,17 @@ export function analyzeNodeSources(framework: NodeFramework, files: ProjectFile[
       if (name?.kind() !== 'identifier' || !value) continue;
       const { base } = chainOf(value);
       const constructor = constructorName(base); if (!constructor) continue;
-      const app = kinds.app.test(constructor);
-      if (!app && !kinds.router.test(constructor)) continue;
+      let app = kinds.app.test(constructor);
+      const factory = app || kinds.router.test(constructor) ? undefined : factoryCall(module, base);
+      if (!app && !factory && !kinds.router.test(constructor)) continue;
+      if (factory) app = factory.app;
+      // Variables inside a factory describe the factory itself, not another application.
+      if (declarator.ancestors().some(ancestor => factoryBodies.has(`${module.file}:${ancestor.range().start.index}`))) continue;
       const id = `${module.file}#${name.text()}`;
       const options = argumentsOf(base)[0];
       graph.router(id, module.file, line(declarator), app && framework !== 'elysia', literal(property(options, 'prefix')) ?? '');
       module.routers.set(name.text(), id);
+      if (factory) factoryRouters.set(id, factory);
     }
     for (const statement of all(module.root, 'export_statement')) {
       const value = field(statement, 'value'); if (!value || value.kind() === 'identifier') continue;
@@ -235,6 +283,27 @@ export function analyzeNodeSources(framework: NodeFramework, files: ProjectFile[
     return ['identifier', 'member_expression'].includes(String(node.kind())) ? node.text() : isFunction(node) ? 'inline handler' : short(node.text()).slice(0, 60);
   }
 
+  for (const [id, factory] of factoryRouters) for (const use of factory.uses) {
+    graph.routers.get(id)!.events.push({ type: 'use', pattern: '', declarations: [observed(use.module, use.node, 'middleware', 'global')] });
+  }
+  /** The `createRoute({ method, path, middleware })` object behind an `.openapi()` registration. */
+  function openApiRoute(module: Module, node: Node): { module: Module; options: Node } | undefined {
+    let owner: Module | undefined = module; let value: Node | undefined = unwrap(node);
+    if (value.kind() === 'identifier' || value.kind() === 'member_expression') {
+      const object = value.kind() === 'member_expression' ? field(value, 'object')!.text() : undefined;
+      const name = object ? field(value, 'property')!.text() : value.text();
+      const imported = module.imports.get(object ?? name);
+      if (imported) owner = parsed.get(imported.target);
+      const member: string = object ? name : imported?.name ?? name;
+      const declared: string = owner?.exports.get(member) ?? member;
+      const declarator = owner && all(owner.root, 'variable_declarator').find(item => field(item, 'name')?.text() === declared);
+      value = declarator && field(declarator, 'value');
+    }
+    if (!owner || !value) return undefined;
+    const call = unwrap(value);
+    const options = call.kind() === 'call_expression' ? argumentsOf(call)[0] : call;
+    return options?.kind() === 'object' ? { module: owner, options } : undefined;
+  }
   function apply(module: Module, router: Router, calls: Call[], at: Node, prefix = '', local: Observed[] = []): void {
     let routePath: string | null | undefined;
     const groupPrefix = prefix;
@@ -263,6 +332,14 @@ export function analyzeNodeSources(framework: NodeFramework, files: ProjectFile[
         const hooks = options ? fastifyHooks(module, options) : [];
         if (framework === 'elysia' && rest[1]) { const before = property(rest[1], 'beforeHandle'); if (before) hooks.push(...flatten(before).map(item => observed(module, item, 'route option', 'handler'))); }
         route(call, verb, pathValue, rest, hooks);
+      } else if (call.name === 'openapi' && framework === 'hono' && first && second) {
+        const found = openApiRoute(module, first);
+        const method = found && literal(property(found.options, 'method'));
+        const value = found && literal(property(found.options, 'path'));
+        if (!found || !method) { warn(call, 'OpenAPI route definition requires review.'); continue; }
+        const middlewareNode = property(found.options, 'middleware');
+        const declared = middlewareNode ? flatten(middlewareNode).map(item => observed(found.module, item, 'route option', 'handler')) : [];
+        route(call, method.toUpperCase(), value ?? null, [second], declared);
       } else if (call.name === 'on' && framework === 'hono' && call.args.length >= 3) {
         const methods = flatten(first!).map(item => literal(item)?.toUpperCase());
         for (const method of methods) route(call, method ?? 'UNRESOLVED', literal(second), call.args.slice(2));
@@ -295,11 +372,16 @@ export function analyzeNodeSources(framework: NodeFramework, files: ProjectFile[
         } else router.events.push({ type: 'use', pattern: groupPrefix, declarations: [observed(module, first, 'middleware', 'router')] });
       } else if (call.name === 'use' || call.name === 'onBeforeHandle' || call.name === 'derive') {
         const pattern = text !== null && call.args.length > 1 ? text : '';
+        // With several arguments the first may be a mount path in any shape: say what the rest depends on.
+        const harmless = !first || isFunction(unwrap(first)) || unrelatedToAccess({ kind: 'middleware', expression: first.text() }) || (first.kind() === 'identifier' && module.functions.has(first.text()));
+        const target = pattern || call.args.length < 2 || harmless ? undefined : first!.text().replace(/\s+/g, ' ').replace(/(["'`])(?!\/)(?:(?!\1).)*\1/g, '…');
+        const constant = target ? constantPath(module, first!) : null;
+        const after: DeclarationKind = target ? `middleware after ${target}${constant ? `=${constant}` : ''}` : 'middleware';
         for (const arg of (pattern ? call.args.slice(1) : call.args).flatMap(flatten)) {
           if (/\.allowedMethods\(/.test(arg.text())) continue;
           const child = routerRef(module, arg, at);
           if (child && child !== router.id) router.events.push({ type: 'mount', prefix: joinedPrefix(pattern), child, declarations: [...local], file: module.file, line: call.line });
-          else router.events.push({ type: 'use', pattern: pattern ? joinedPrefix(pattern) : groupPrefix, declarations: [observed(module, arg, 'middleware', router.app ? 'global' : 'router')] });
+          else router.events.push({ type: 'use', pattern: pattern ? joinedPrefix(pattern) : groupPrefix, declarations: [observed(module, arg, arg === first ? 'middleware' : after, router.app ? 'global' : 'router')] });
         }
       } else if ((call.name === 'group' || call.name === 'guard') && framework === 'elysia') {
         const callback = call.args.find(isFunction);
@@ -311,8 +393,53 @@ export function analyzeNodeSources(framework: NodeFramework, files: ProjectFile[
       }
     }
   }
+  /** The path a name stands for, here or in the module it comes from, when it is written as a string. */
+  function constantPath(module: Module, node: Node): string | null {
+    const assigned = (owner: Module, name: string): string | null => {
+      const values = [
+        ...all(owner.root, 'variable_declarator').filter(item => field(item, 'name')?.text() === name).map(item => field(item, 'value')),
+        ...all(owner.root, 'assignment_expression').filter(item => field(item, 'left')?.text().endsWith(`.${name}`)).map(item => field(item, 'right')),
+        ...all(owner.root, 'pair').filter(item => field(item, 'key')?.text() === name).map(item => field(item, 'value')),
+      ];
+      const found = values.map(value => value ? literal(value) : null).filter((value): value is string => !!value?.startsWith('/'));
+      return found.length ? found.join(',') : null;
+    };
+    const imported = (local: string, member?: string) => {
+      const source = module.imports.get(local); const owner = source && parsed.get(source.target);
+      return owner ? assigned(owner, member ?? (source!.name === 'default' ? local : source!.name)) : null;
+    };
+    if (node.kind() === 'member_expression') return imported(field(node, 'object')!.text(), field(node, 'property')!.text()) ?? assigned(module, field(node, 'property')!.text());
+    if (node.kind() !== 'identifier') return null;
+    const name = node.text();
+    const declared = all(module.root, 'variable_declarator').find(item => field(item, 'name')?.text() === name);
+    const value = declared && field(declared, 'value');
+    return imported(name) ?? assigned(module, name) ?? (value?.kind() === 'member_expression' ? constantPath(module, value) : null);
+  }
   function fastifyHooks(module: Module, options: Node): Observed[] {
     return ['onRequest', 'preValidation', 'preHandler'].flatMap(name => { const value = property(options, name); return value ? flatten(value).map(item => observed(module, item, 'route option', 'handler')) : []; });
+  }
+
+  /** `[users, tasks].forEach(route => app.route('/', route))`. */
+  function mountEach(module: Module, list: Node, call: Call): void {
+    const declarator = all(module.root, 'variable_declarator').find(item => field(item, 'name')?.text() === list.text());
+    const items = declarator && field(declarator, 'value') ? unwrap(field(declarator, 'value')!) : undefined;
+    const callback = call.args[0];
+    if (items?.kind() !== 'array' || !callback || !isFunction(callback)) return;
+    const parameters = field(callback, 'parameters'); const first = parameters ? kids(parameters)[0] : field(callback, 'parameter');
+    const param = first && (field(first, 'pattern') ?? first).text();
+    for (const inner of all(callback, 'call_expression')) {
+      const { base, calls } = chainOf(inner);
+      const target = base.kind() === 'identifier' ? routerRef(module, base, inner) : undefined;
+      for (const mount of calls) {
+        if (!target || !/^(?:route|use)$/.test(mount.name) || mount.args.at(-1)?.text() !== param) continue;
+        const prefix = mount.args.length > 1 ? literal(mount.args[0]) : '';
+        for (const item of kids(items)) {
+          const child = routerRef(module, item, inner);
+          if (child) graph.routers.get(target)!.events.push({ type: 'mount', prefix, child, declarations: [], file: module.file, line: mount.line });
+          else graph.warnings.push(`${module.file}:${mount.line}: mounted router requires review.`);
+        }
+      }
+    }
   }
 
   for (const module of parsed.values()) {
@@ -326,6 +453,7 @@ export function analyzeNodeSources(framework: NodeFramework, files: ProjectFile[
       if (statement.kind() === 'variable_declarator' && constructorName(base)) id = module.routers.get(field(statement, 'name')!.text());
       else if (statement.kind() === 'export_statement' && constructorName(base)) id = module.routers.get('default');
       else if (base.kind() === 'identifier') id = routerRef(module, base, statement);
+      if (!id && base.kind() === 'identifier' && calls[0]?.name === 'forEach') { mountEach(module, base, calls[0]); continue; }
       if (!id && base.kind() === 'call_expression' && statement.kind() === 'return_statement') continue;
       if (id) apply(module, graph.routers.get(id)!, calls, statement);
       else {

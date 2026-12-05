@@ -5,15 +5,18 @@ import { emptyMatrix, validateMatrix, type AccessMatrix } from './experience.js'
 function readConfig(root: string): Record<string, unknown> {
   const file = path.join(root, '.cress.json');
   try {
+    if (lstatSync(file).isSymbolicLink()) throw new Error('it must be a regular file, not a link.');
     const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
-      const value: unknown = JSON.parse(readFileSync(fd, 'utf8'));
+      let value: unknown;
+      // The parser's message quotes the file, so it is not repeated.
+      try { value = JSON.parse(readFileSync(fd, 'utf8')); } catch { throw new Error('it is not valid JSON.'); }
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected an object.');
       return value as Record<string, unknown>;
     } finally { closeSync(fd); }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { policies: [] };
-    throw new Error(`Cannot read .cress.json: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`Cannot read .cress.json (it must be a regular file with a JSON object): ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 export function loadMatrix(root: string): AccessMatrix { const config = readConfig(root); return config.accessMatrix === undefined ? emptyMatrix() : validateMatrix(config.accessMatrix); }
