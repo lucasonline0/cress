@@ -54,6 +54,18 @@ export function analyzePythonSources(framework: PythonFramework, files: ProjectF
   function decorated(kind: 'fastapi' | 'flask'): RouteResult {
     const graph = new RouterGraph();
     const routers = new Map<string, string>();
+    /** Upper-case string constants that have a single value in the project, such as `API_V1_STR`. */
+    const constants = new Map<string, string | null>();
+    for (const module of modules) for (const assignment of all(module.root, 'assignment')) {
+      const name = field(assignment, 'left')?.text(); const value = literal(field(assignment, 'right'));
+      if (!name || !/^[A-Z][A-Z0-9_]*$/.test(name) || value === null) continue;
+      constants.set(name, constants.has(name) && constants.get(name) !== value ? null : value);
+    }
+    const prefixOf = (node: Node | undefined): string | null => {
+      if (!node) return '';
+      const name = node.text().match(/^(?:[\w]+\.)*([A-Z][A-Z0-9_]*)$/)?.[1];
+      return literal(node) ?? (name ? constants.get(name) ?? null : null);
+    };
     for (const module of modules) for (const assignment of all(module.root, 'assignment')) {
       const right = field(assignment, 'right'); const left = field(assignment, 'left')?.text();
       if (!left || right?.kind() !== 'call') continue;
@@ -62,7 +74,7 @@ export function analyzePythonSources(framework: PythonFramework, files: ProjectF
       if (!app && constructor !== (kind === 'fastapi' ? 'APIRouter' : 'Blueprint')) continue;
       const { keywords } = argumentsOf(right);
       const id = `${module.name}:${left}`;
-      const router = graph.router(id, module.file, line(assignment), app, literal(keywords.get(kind === 'fastapi' ? 'prefix' : 'url_prefix')) ?? '');
+      const router = graph.router(id, module.file, line(assignment), app, prefixOf(keywords.get(kind === 'fastapi' ? 'prefix' : 'url_prefix')) ?? '');
       routers.set(id, id);
       const dependencies = elements(keywords.get('dependencies'));
       if (dependencies.length) router.events.push({ type: 'use', pattern: '', declarations: dependencies.map(item => observed(module, item, 'middleware', app ? 'global' : 'router')) });
@@ -90,7 +102,7 @@ export function analyzePythonSources(framework: PythonFramework, files: ProjectF
           const child = positional[0] && resolve(module, positional[0].text());
           const prefix = keywords.get(kind === 'fastapi' ? 'prefix' : 'url_prefix');
           if (!child) { graph.warnings.push(`${module.file}:${line(call)}: included router requires review.`); continue; }
-          mounts.push(() => graph.routers.get(owner)!.events.push({ type: 'mount', prefix: prefix ? literal(prefix) : '', child, declarations: elements(keywords.get('dependencies')).map(item => observed(module, item, 'middleware', 'router')), file: module.file, line: line(call) }));
+          mounts.push(() => graph.routers.get(owner)!.events.push({ type: 'mount', prefix: prefixOf(prefix), child, declarations: elements(keywords.get('dependencies')).map(item => observed(module, item, 'middleware', 'router')), file: module.file, line: line(call) }));
         } else if (method === 'add_middleware' && positional[0]) graph.routers.get(owner)!.events.push({ type: 'use', pattern: '', declarations: [observed(module, call, 'middleware', 'global')] });
         else if ((method === 'add_url_rule' || method === 'add_api_route') && positional[0]) {
           const view = keywords.get('view_func') ?? keywords.get('endpoint') ?? positional.at(-1)!;
