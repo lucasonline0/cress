@@ -83,6 +83,7 @@ export function Lockfile() {
           </section>
         </>}
     </>}
+    {status.redaction && <p>{status.redaction}</p>}
     {confirm && <Modal title={status.present ? 'Replace cress.lock?' : 'Write cress.lock?'} close={() => setConfirm(false)}>
       <p>Cress writes one file, <code>cress.lock</code>, into the analyzed project folder with {status.routes} observed {status.routes === 1 ? 'route' : 'routes'}.
         {status.present && ' The current differences will no longer be reported.'}</p>
