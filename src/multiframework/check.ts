@@ -134,13 +134,17 @@ export function formatCheck(result: CheckResult): string {
 /** Source text is untrusted: keep it inside code spans, where Markdown and mentions are inert. */
 const code = (text: string) => `\`${text.replace(/\s+/g, ' ').replaceAll('`', "'").replaceAll('|', '\\|').slice(0, 200) || ' '}\``;
 export const COMMENT_MARKER = '<!-- cress-authorization-diff -->';
+const SECTION_BUDGET = 8_000;
 
 export function formatCheckMarkdown(result: CheckResult): string {
   const lines = [COMMENT_MARKER, '### Cress authorization diff', '', `**${summary(result)}**`];
   const section = (title: string, rows: string[]) => {
     if (!rows.length) return;
-    lines.push('', `#### ${title}`, '', ...rows.slice(0, 50));
-    if (rows.length > 50) lines.push(`- ${rows.length - 50} more not shown; run \`cress check\` locally.`);
+    // GitHub refuses comments over 65536 characters: every section gets its own share, so none hides another.
+    const shown: string[] = []; let size = 0;
+    for (const row of rows.slice(0, 50)) { size += row.length + 1; if (size > SECTION_BUDGET) break; shown.push(row); }
+    lines.push('', `#### ${title}`, '', ...shown);
+    if (rows.length > shown.length) lines.push(`- ${rows.length - shown.length} more not shown; run \`cress check\` locally.`);
   };
   section('Not fully read', result.support.map(n => `- ${n.level === 'none' ? 'Not read' : 'Partially read'}: ${code(n.application)} ${n.framework ? code(n.framework) : ''}: ${n.reasons.slice(0, 3).map(code).join(', ')}`));
   section('Removed against the base', result.removals.map(r => `- ${code(r.id)} ${r.type} ${code(r.method)} ${code(r.path ?? '<unresolved>')} ${r.declaration ? code(r.declaration) : ''} in ${code(r.file)}: ${r.approval ? `approved, ${code(r.approval.reason)}` : '**not approved**'}`));
