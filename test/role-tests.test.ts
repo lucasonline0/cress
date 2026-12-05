@@ -46,7 +46,7 @@ describe('role tests', () => {
     cleanup.push(() => server.close());
     return { seen, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
   }
-  const credentials = { [roleVariable('Admin')]: 'Bearer admin', [roleVariable('Member')]: 'Bearer member', CRESS_PARAM_ID: '7' };
+  const credentials = { [roleVariable('Admin')]: 'Bearer admin', [roleVariable('Member')]: 'Bearer member', CRESS_PARAM_ID: '7', CRESS_ALLOW_WRITES: '1' };
 
   it('lists what it covers and what it leaves out, with no unfinished placeholders', () => {
     const { code, cases, omitted } = generateRoleTests(lock, matrix);

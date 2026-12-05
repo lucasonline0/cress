@@ -25,7 +25,7 @@ describe('role tests never send a credential elsewhere', () => {
     const directory = mkdtempSync(path.join(tmpdir(), 'cress-sec-'));
     cleanup.push(() => rmSync(directory, { recursive: true, force: true }));
     const file = path.join(directory, 'roles.test.mjs'); writeFileSync(file, code);
-    return new Promise<number | null>(done => spawn(process.execPath, ['--test', file], { env: { PATH: process.env.PATH, CRESS_ROLE_ADMIN: 'Bearer s3cret', ...env }, stdio: 'ignore' }).on('close', done));
+    return new Promise<number | null>(done => spawn(process.execPath, ['--test', file], { env: { PATH: process.env.PATH, CRESS_ROLE_ADMIN: 'Bearer s3cret', CRESS_ALLOW_WRITES: '1', ...env }, stdio: 'ignore' }).on('close', done));
   }
 
   const hostile = (port: number) => [
