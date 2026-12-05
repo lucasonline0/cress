@@ -16,6 +16,14 @@ import { coverage, compareOpenApi, generateTest } from './multiframework/experie
 import { loadMatrix } from './multiframework/matrix-store.js';
 import { readFileSync } from 'node:fs';
 import { createProjectReport } from './multiframework/report.js';
+/** Create a new file; an existing one is never replaced. */
+function writeNewFile(file: string, content: string): void {
+  try { writeFileSync(file, content, { flag: 'wx', encoding: 'utf8' }); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`${file} already exists. Choose a new file or remove it first.`);
+    throw error;
+  }
+}
 const program = new Command();
 program.exitOverride();
 program.name('cress').description('Inventory supported API authorization declarations locally.').version('0.9.0');
@@ -75,7 +83,7 @@ program.command('report').description('Write an offline HTML authorization compa
     try {
       const output = path.resolve(options.output);
       const { before, after, diff } = compareProject(inputPath, options.base);
-      writeFileSync(output, createProjectReport({ before, after, diff }), { flag: 'wx', encoding: 'utf8' });
+      writeNewFile(output, createProjectReport({ before, after, diff }));
       process.stdout.write(`Wrote offline report to ${output}\n`);
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1;
@@ -95,7 +103,7 @@ program.command('role-tests').description('Print a node:test file that checks ea
       if (!lock) throw new Error(`No cress.lock in ${inputPath}. Run \`cress lock ${inputPath}\` first.`);
       const result = generateRoleTests(lock, loadMatrix(inputPath));
       if (!result.cases) throw new Error(['No role expectations to test. Add them under accessMatrix in .cress.json or in the desktop Access Matrix.', ...result.omitted].join('\n'));
-      if (options.output) writeFileSync(path.resolve(options.output), result.code, { flag: 'wx', encoding: 'utf8' });
+      if (options.output) writeNewFile(path.resolve(options.output), result.code);
       else process.stdout.write(result.code);
       for (const line of result.omitted) console.error(`Not covered: ${line}`);
     } catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
