@@ -146,7 +146,11 @@ Run `cress check . --base main`, or add `--format json` for machine-readable out
 
 ### Removed declarations
 
-With `--base`, `check` compares the head source with the base source and the base `cress.lock`, so updating or deleting the lock in the same change does not hide a removal. It exits `3` when a declaration is gone (a replaced or changed one counts; reordering does not), or when a route that was read at the base can no longer be read. Removing a whole route needs no approval, unless the same handler reappears with fewer declarations. Policies from the base and the head `.cress.json` both apply.
+With `--base`, `check` compares the head source with the base source and the base `cress.lock`, so updating or deleting the lock in the same change does not hide a removal. It exits `3` when a declaration is gone (a replaced or changed one counts; reordering does not), or when a route that was read at the base can no longer be read. A route that had a declaration (its own, inherited or global) and is no longer read at the same method and path also exits `3`, with `ROUTE_REMOVED`: Cress cannot tell a deleted route from one registered in a way it does not read, such as `app['delete']`, an alias, a loop, a helper, or code moved into `build/` or `vendor/`. Deleting or renaming a protected route therefore needs approval; a route with no declaration does not. Policies from the base and the head `.cress.json` both apply.
+
+Adding an opt-out exits `3` with `OPT_OUT_ADDED`. The built-in names are `Public`, `AllowAnonymous`, `permitAll`, `PermitAll`, `csrf_exempt`, `SkipAuth` and `IsPublic`, searched in source code outside comments, strings and imports. Add your own in `.cress.json` as `"optOuts": ["AllowGuests"]`; the base and head lists are joined, so a change can never shorten them.
+
+**Not detected:** a new route registered in a way Cress does not read. It never appears, so nothing compares it. An opt-out under a name that is not listed is not detected either, nor one in an ignored directory.
 
 To record that a removal is intended, commit the entry written by:
 
