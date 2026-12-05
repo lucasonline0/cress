@@ -8,7 +8,7 @@ export interface SiblingAnomaly {
 }
 
 /** Narrower than handler-check detection: data-layer names such as `session.add` must not qualify. */
-const accessWords = /auth|permi|role|guard|jwt|log_?in|admin|owner|polic|current_?user|forbid|(?:^|[.:>_])can[A-Z_]/i;
+const accessWords = /require_?(?:user|session)|ensure_?(?:user|logged)|(?:login|session|user)_?required|^protect$|auth|permi|role|guard|jwt|log_?in|admin|owner|polic|current_?user|forbid|(?:^|[.:>_])can[A-Z_]/i;
 /** The first segment that names a resource, after any `api` and version prefixes. */
 function resourceOf(path: string): string {
   const segments = path.split('/').filter(Boolean);
