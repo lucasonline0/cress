@@ -91,7 +91,7 @@ export function findProtections(files: ProjectFile[], analysis: Pick<ProjectAnal
     list.push({ line: d.source.line, expression: written(d) ?? '' }); declared.set(d.source.file, list);
   }
   return sourceFiles(files).flatMap(source => {
-    let { mask, kept } = lex(source.file, source.content);
+    const lexed = lex(source.file, source.content); const kept = lexed.kept; let mask = lexed.mask;
     for (const [files, statement] of imports) if (files.test(source.file)) mask = mask.replace(statement, keep);
     const pairs = brackets(mask);
     const starts = [0]; for (let i = 0; i < mask.length; i++) if (mask[i] === '\n') starts.push(i + 1);
