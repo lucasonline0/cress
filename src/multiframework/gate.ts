@@ -35,13 +35,14 @@ function removalsBetween(reference: Lock, current: Lock): Found[] {
   const unread = (r: { application: string; framework: string }) => current.applications.find(a => a.application === r.application && a.framework === r.framework)?.coverage !== 'read';
   const had = new Set(reference.routes.map(r => JSON.stringify([identity(r), r.handler])));
   result.push(...registrationRemovals(reference, current, unread));
+  const reported = new Set(result.map(item => item.key));
   for (const change of compareLock(reference, current)) {
     if (change.type === 'GUARD_REMOVED') {
       result.push(found('DECLARATION_REMOVED', change.method === 'GLOBAL' ? { ...change, path: null } : change, change.guard));
     } else if (change.type === 'ROUTE_MOVED' && change.path === null) {
       result.push(found('ROUTE_UNREAD', { ...change, path: change.previousPath ?? null }));
     } else if (change.type === 'ROUTE_REMOVED') {
-      if (unread(change)) { result.push(found('ROUTE_UNREAD', change)); continue; }
+      if (unread(change)) { const item = found('ROUTE_UNREAD', change); if (!reported.has(item.key)) result.push(item); continue; }
       const old = reference.routes.find(r => identity(r) === JSON.stringify([change.application, change.framework, change.method, change.path]) && r.handler === change.handler);
       if (!old) continue;
       // The same handler under a new route with fewer declarations is a removal, not a deleted route.
@@ -83,23 +84,29 @@ function registrationRemovals(reference: Lock, current: Lock, unread: (r: LockRo
   for (const [key, before] of grouped(reference.routes, place)) {
     const here = now.get(key) ?? [];
     let deficit = before.length - here.length;
-    if (deficit <= 0 || unread(before[0]!)) continue;
+    if (deficit <= 0) continue;
     const left = here.map(guardsKey);
     for (const route of before) {
       const at = left.indexOf(guardsKey(route));
       if (at >= 0) { left.splice(at, 1); continue; }
-      if (deficit > 0 && protectionOf(reference, route).length) { result.push(routeRemoval('ROUTE_REMOVED', reference, route)); deficit--; }
+      if (deficit > 0 && protectionOf(reference, route).length) {
+        // A partial read cannot tell where it went, and a route elsewhere does not answer for it.
+        result.push(unread(route) ? found('ROUTE_UNREAD', route) : routeRemoval('ROUTE_REMOVED', reference, route));
+        deficit--;
+      }
     }
   }
-  // An extra registration of a protected method and path, with less on it, may be the one that answers.
-  const heads = grouped(current.routes, identity);
-  for (const [key, before] of grouped(reference.routes, identity)) {
-    const exact = (r: LockRoute) => JSON.stringify([r.file, r.handler, guardsKey(r)]);
+  // An extra registration answering the same requests, with less on it, may be the one that runs.
+  const spelled = (r: LockRoute) => JSON.stringify([r.application, r.framework, r.path?.replace(/:\w+|\{[^}]*\}|\[[^\]]*\]/g, ':') ?? null]);
+  const exact = (r: LockRoute) => JSON.stringify([identity(r), r.file, r.handler, guardsKey(r)]);
+  const heads = grouped(current.routes, spelled);
+  for (const [key, before] of grouped(reference.routes, spelled)) {
+    const here = heads.get(key) ?? [];
     const remaining = before.map(exact);
-    const extra = (heads.get(key) ?? []).filter(r => { const at = remaining.indexOf(exact(r)); if (at >= 0) remaining.splice(at, 1); return at < 0; });
-    const kept = before.filter(r => r.guards.length && (heads.get(key) ?? []).some(h => exact(h) === exact(r)));
-    for (const route of kept) {
-      if (extra.some(e => route.guards.some(g => !e.guards.some(x => x.expression === g.expression)))) result.push(routeRemoval('ROUTE_SHADOWED', reference, route));
+    const extra = here.filter(r => { const at = remaining.indexOf(exact(r)); if (at >= 0) remaining.splice(at, 1); return at < 0; });
+    for (const route of before.filter(r => r.guards.length && here.some(h => exact(h) === exact(r)))) {
+      const answers = (e: LockRoute) => e.method === route.method || e.method === 'ANY' || route.method === 'ANY';
+      if (extra.some(e => answers(e) && route.guards.some(g => !e.guards.some(x => x.expression === g.expression)))) result.push(routeRemoval('ROUTE_SHADOWED', reference, route));
     }
   }
   return result;
