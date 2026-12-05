@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { compareLock, createLock, type Lock, type LockGuard, type LockRoute } from './lock.js';
-import type { ProjectAnalysis } from './project.js';
+import { addedOptOuts, DEFAULT_OPT_OUTS } from './opt-outs.js';
+import { sourcesOf, type ProjectAnalysis } from './project.js';
 import { redact, written } from './redact.js';
 
 export const APPROVALS_FILE = 'cress.approvals.json';
@@ -10,7 +11,7 @@ export const APPROVALS_FILE = 'cress.approvals.json';
 export interface Removal {
   /** Identifies this removal. Derived only from redacted text. */
   id: string;
-  type: 'DECLARATION_REMOVED' | 'ROUTE_UNREAD';
+  type: 'DECLARATION_REMOVED' | 'ROUTE_REMOVED' | 'ROUTE_UNREAD' | 'OPT_OUT_ADDED';
   application: string; framework: string; method: string; path: string | null; declaration: string; file: string;
   approval?: { reason: string };
 }
@@ -24,7 +25,11 @@ function found(type: Removal['type'], route: Pick<LockRoute, 'application' | 'fr
   return { removal, key: JSON.stringify([type, removal.application, removal.framework, removal.method, removal.path, guard?.kind ?? '', guard?.scope ?? '', removal.declaration]) };
 }
 
-/** Declarations of `reference` that the head no longer shows. A route that is simply gone is not one of them. */
+/**
+ * What `reference` protected and the head no longer shows. A route that had a declaration, its own,
+ * inherited or global, and is no longer read where it was counts: Cress cannot tell a deleted route
+ * from one registered in a way it does not read.
+ */
 function removalsBetween(reference: Lock, current: Lock): Found[] {
   const result: Found[] = [];
   const unread = (r: { application: string; framework: string }) => current.applications.find(a => a.application === r.application && a.framework === r.framework)?.coverage !== 'read';
@@ -34,10 +39,14 @@ function removalsBetween(reference: Lock, current: Lock): Found[] {
       result.push(found('DECLARATION_REMOVED', change.method === 'GLOBAL' ? { ...change, path: null } : change, change.guard));
     } else if (change.type === 'ROUTE_MOVED' && change.path === null) {
       result.push(found('ROUTE_UNREAD', { ...change, path: change.previousPath ?? null }));
-    } else if (change.type === 'ROUTE_REMOVED') {
-      if (unread(change)) { result.push(found('ROUTE_UNREAD', change)); continue; }
-      const old = reference.routes.find(r => identity(r) === JSON.stringify([change.application, change.framework, change.method, change.path]) && r.handler === change.handler);
+    } else if (change.type === 'ROUTE_REMOVED' || (change.type === 'ROUTE_MOVED' && change.previousPath !== change.path)) {
+      const from = change.type === 'ROUTE_MOVED' ? change.previousPath! : change.path;
+      if (change.type === 'ROUTE_REMOVED' && unread(change)) { result.push(found('ROUTE_UNREAD', change)); continue; }
+      const old = reference.routes.find(r => identity(r) === JSON.stringify([change.application, change.framework, change.method, from]) && r.handler === change.handler);
       if (!old) continue;
+      const protection = [...old.guards, ...reference.global.filter(g => g.application === old.application && g.framework === old.framework)];
+      if (protection.length) result.push(found('ROUTE_REMOVED', old, { expression: protection.map(g => g.expression).join(', '), kind: 'route', scope: 'route', file: old.file }));
+      if (change.type === 'ROUTE_MOVED') continue;
       // The same handler under a new route with fewer declarations is a removal, not a deleted route.
       const reappeared = current.routes.filter(r => r.framework === old.framework && !had.has(JSON.stringify([identity(r), r.handler])) && r.handler === old.handler
         && (!anonymous.test(old.handler) || (r.file === old.file && r.method === old.method)));
@@ -53,13 +62,22 @@ function removalsBetween(reference: Lock, current: Lock): Found[] {
   return result;
 }
 
+/** Opt-outs the head adds, whether or not a route reader associates them with a route. */
+function optOutRemovals(before: ProjectAnalysis, after: ProjectAnalysis, names: string[]): Found[] {
+  return addedOptOuts(sourcesOf(before), sourcesOf(after), names).map(o => ({
+    removal: { type: 'OPT_OUT_ADDED' as const, application: '.', framework: '', method: 'SOURCE', path: o.file, declaration: `${o.name}: ${o.line}${o.context ? ` ${o.context}` : ''}`, file: o.file },
+    key: JSON.stringify(['OPT_OUT_ADDED', o.file, o.name, o.line, o.context]),
+  }));
+}
+
 /**
  * Removals against the base: its source compared as written, plus its cress.lock when it has one.
  * The lock of the change under review is never the reference.
  */
-export function findRemovals(before: ProjectAnalysis, after: ProjectAnalysis, baseLock: Lock | null): Omit<Removal, 'approval'>[] {
+export function findRemovals(before: ProjectAnalysis, after: ProjectAnalysis, baseLock: Lock | null, optOuts: string[] = DEFAULT_OPT_OUTS): Omit<Removal, 'approval'>[] {
   const groups = [removalsBetween(createLock(before, written), createLock(after, written))];
   if (baseLock) groups.push(removalsBetween(baseLock, createLock(after)));
+  groups.push(optOutRemovals(before, after, optOuts));
   const merged = new Map<string, Found[]>();
   for (const group of groups) {
     const byKey = new Map<string, Found[]>();
