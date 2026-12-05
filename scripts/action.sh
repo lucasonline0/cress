@@ -5,14 +5,18 @@ set -euo pipefail
 report=$(mktemp)
 args=(check "$CRESS_PATH" --format markdown)
 [ -n "${CRESS_BASE:-}" ] && args+=(--base "$CRESS_BASE")
+# Everything the check prints comes partly from the project: the runner must not read commands in it.
+token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+echo "::stop-commands::$token"
 status=0
 node "$CRESS_CLI" "${args[@]}" >"$report" || status=$?
+if [ "$status" -eq 0 ] || [ "$status" -eq 3 ]; then cat "$report"; fi
+printf '\n::%s::\n' "$token"
 # 3 means review required; anything else that is not 0 is a failed analysis, never a clean result.
 if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
   echo "::error::cress check could not complete (exit $status)."
   exit "$status"
 fi
-cat "$report"
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$report" >>"$GITHUB_STEP_SUMMARY"
 
 if [ "${CRESS_COMMENT:-true}" = "true" ] && [ -n "${CRESS_PR:-}" ]; then
