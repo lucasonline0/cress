@@ -41,6 +41,7 @@ export function generateRoleTests(lock: Lock, matrix: AccessMatrix): RoleTests {
 //   CRESS_TEST_BASE_URL=http://localhost:3000 ${[...new Set(cases.map(c => `${c.variable}='Bearer …'`))].join(' ')} node --test <this file>
 //
 // Each role variable is sent as the Authorization header. Path parameters come from CRESS_PARAM_<NAME>.
+// Requests that can change data (anything but GET, HEAD and OPTIONS) are sent only with CRESS_ALLOW_WRITES=1.
 // "allow" expects a 2xx status and "deny" expects 401 or 403. Neither proves the response body is correct.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,6 +84,7 @@ for (const item of cases) {
   const lacking = item.parameters.filter(name => !process.env['CRESS_PARAM_' + name.toUpperCase()]);
   const skip = (!raw && 'set CRESS_TEST_BASE_URL')
     || (item.access === 'conditional' && 'conditional access needs a hand-written check: ' + item.condition)
+    || (!/^(?:GET|HEAD|OPTIONS)$/.test(item.method) && process.env.CRESS_ALLOW_WRITES !== '1' && 'set CRESS_ALLOW_WRITES=1 to send ' + item.method)
     || (!credential && 'set ' + item.variable)
     || (lacking.length && 'set ' + lacking.map(name => 'CRESS_PARAM_' + name.toUpperCase()).join(', '));
   // Any value other than false marks a test as skipped, so an empty list must not leak through as 0.
