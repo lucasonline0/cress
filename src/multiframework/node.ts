@@ -1,3 +1,4 @@
+import { unrelatedToAccess } from './noise.js';
 import path from 'node:path';
 import { all, field, kid, kids, line, literal, looksLikeCheck, parseSource, short, type Node } from './ast.js';
 import type { ProjectFile } from './detection.js';
@@ -371,11 +372,11 @@ export function analyzeNodeSources(framework: NodeFramework, files: ProjectFile[
         } else router.events.push({ type: 'use', pattern: groupPrefix, declarations: [observed(module, first, 'middleware', 'router')] });
       } else if (call.name === 'use' || call.name === 'onBeforeHandle' || call.name === 'derive') {
         const pattern = text !== null && call.args.length > 1 ? text : '';
-        // A first argument that is not written as a string may be a mount path: say what the rest depends on.
-        const target = pattern || call.args.length < 2 || !first || !/^(?:identifier|member_expression|template_string|binary_expression|subscript_expression)$/.test(String(first.kind())) ? undefined : first.text();
-        const value = target && all(module.root, 'variable_declarator').find(item => field(item, 'name')?.text() === target);
-        const constant = value ? literal(field(value, 'value')) : null;
-        const after: DeclarationKind = target ? `middleware after ${target.replace(/["'`][^"'`]*["'`]/g, '…')}${constant?.startsWith('/') ? `=${constant}` : ''}` : 'middleware';
+        // With several arguments the first may be a mount path in any shape: say what the rest depends on.
+        const harmless = !first || isFunction(unwrap(first)) || unrelatedToAccess({ kind: 'middleware', expression: first.text() }) || (first.kind() === 'identifier' && module.functions.has(first.text()));
+        const target = pattern || call.args.length < 2 || harmless ? undefined : first!.text().replace(/\s+/g, ' ').replace(/(["'`])(?!\/)(?:(?!\1).)*\1/g, '…');
+        const constant = target ? constantPath(module, first!) : null;
+        const after: DeclarationKind = target ? `middleware after ${target}${constant ? `=${constant}` : ''}` : 'middleware';
         for (const arg of (pattern ? call.args.slice(1) : call.args).flatMap(flatten)) {
           if (/\.allowedMethods\(/.test(arg.text())) continue;
           const child = routerRef(module, arg, at);
@@ -391,6 +392,28 @@ export function analyzeNodeSources(framework: NodeFramework, files: ProjectFile[
         if (param && body) apply(module, router, chainOf(body).calls, at, call.name === 'group' && text !== null ? joinedPrefix(text) : groupPrefix, [...local, ...(before ? flatten(before).map(item => observed(module, item, 'route option', 'router')) : [])]);
       }
     }
+  }
+  /** The path a name stands for, here or in the module it comes from, when it is written as a string. */
+  function constantPath(module: Module, node: Node): string | null {
+    const assigned = (owner: Module, name: string): string | null => {
+      const values = [
+        ...all(owner.root, 'variable_declarator').filter(item => field(item, 'name')?.text() === name).map(item => field(item, 'value')),
+        ...all(owner.root, 'assignment_expression').filter(item => field(item, 'left')?.text().endsWith(`.${name}`)).map(item => field(item, 'right')),
+        ...all(owner.root, 'pair').filter(item => field(item, 'key')?.text() === name).map(item => field(item, 'value')),
+      ];
+      const found = values.map(value => value ? literal(value) : null).filter((value): value is string => !!value?.startsWith('/'));
+      return found.length ? found.join(',') : null;
+    };
+    const imported = (local: string, member?: string) => {
+      const source = module.imports.get(local); const owner = source && parsed.get(source.target);
+      return owner ? assigned(owner, member ?? (source!.name === 'default' ? local : source!.name)) : null;
+    };
+    if (node.kind() === 'member_expression') return imported(field(node, 'object')!.text(), field(node, 'property')!.text()) ?? assigned(module, field(node, 'property')!.text());
+    if (node.kind() !== 'identifier') return null;
+    const name = node.text();
+    const declared = all(module.root, 'variable_declarator').find(item => field(item, 'name')?.text() === name);
+    const value = declared && field(declared, 'value');
+    return imported(name) ?? assigned(module, name) ?? (value?.kind() === 'member_expression' ? constantPath(module, value) : null);
   }
   function fastifyHooks(module: Module, options: Node): Observed[] {
     return ['onRequest', 'preValidation', 'preHandler'].flatMap(name => { const value = property(options, name); return value ? flatten(value).map(item => observed(module, item, 'route option', 'handler')) : []; });
