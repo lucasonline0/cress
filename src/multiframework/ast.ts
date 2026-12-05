@@ -34,6 +34,8 @@ export function short(text: string): string {
 
 const authWords = /(auth|permi|role|session|guard|access|acess|exigir|autoriz|autentic|sess[aã]o|jwt|token|polic|login|logged|ability|current_?user|principal|acl\b|forbid|unauthor|protect|secure|verify|tenant|owner|admin)/i;
 const authPrefixes = /(?:^|[.:>])(?:can|cannot|require|requires|ensure|check|assert|verificar|validar|exigir|garantir|pode)(?:[A-Z_][\w]*)?[?!]?$/;
+/** Whether a whole declaration expression mentions authorization. Naming evidence only. */
+export function readsAsAuthorization(expression: string): boolean { return authWords.test(expression); }
 /** Whether a callee or declaration name reads like an authorization check. Naming evidence only. */
 export function looksLikeCheck(callee: string): boolean {
   // In a chain such as `db.select({ role }).from(x).where` only the final name describes the call.
