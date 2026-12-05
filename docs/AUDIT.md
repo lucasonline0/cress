@@ -4,7 +4,7 @@ Every function of the CLI, the desktop app and the website, what it promises, ho
 Results: **ok**, **fixed** (was broken or misleading, now covered by a test), **pointless** (no user effect), **not verified**.
 Date: 2026-12-05. Platform: Arch Linux x86_64. Analyzed projects were never executed.
 
-No item is left **broken** or **misleading**.
+**Open items remain**: see the security review below. The change is not ready to publish.
 
 ## How it was exercised
 
@@ -102,3 +102,35 @@ Known limits, shown as such by the product:
 - Windows and macOS: no machine available.
 - Code signing: no certificates.
 - The GitHub Action on GitHub: needs a push, not authorized. `scripts/action.sh` is tested with a stand-in `gh`.
+
+## Second round, 2026-12-05
+
+| Item | Evidence | Result |
+| --- | --- | --- |
+| Unrelated middleware (`cors`, body parsers, loggers) reported as removed checks | `test/review-fixes.test.ts`, seen failing | fixed in lock and comparisons; `scan` still lists it |
+| "No differences that require review" above a sibling marked review required | same file, seen failing | fixed |
+| Raw `EEXIST` from `report` and `role-tests --output` | same file, seen failing | fixed |
+| `<code>` in a Courier-like face | smoke test, seen failing | fixed |
+| Sidebar scrollbars and highlight offset at 760x540 | smoke test, seen failing | fixed |
+| NestJS and Hono end to end (lock, clean check, removed check, exit 3) | `nestjs-realworld-example-app`, `honojs/examples/basic` | ok |
+
+## Security review (independent subagent) — open
+
+Findings 1 and 3 were reproduced a second time by the main session. Others are the reviewer's: reproduced unless noted. Nothing ran on GitHub.
+
+| # | Severity | Finding |
+| --- | --- | --- |
+| 1 | high | Role tests send the credential to another host for a path starting `//` or `/\` in an edited lock |
+| 2 | high | A pull request can remove a check, update or delete the lock, and pass. See [the proposal](PROPOSAL-removal-approval.md) |
+| 3 | high | Unescaped `method` forges Markdown, mentions, links and `::` commands in the comment and log |
+| 4 | medium | A report over GitHub's size limit leaves an older clean comment (API rejection reasoned) |
+| 5 | medium | Edits past 157 characters of a declaration are invisible |
+| 6 | medium | `UNKNOWN` exits 0 |
+| 7 | low/medium | One comment marker for every project path (reasoned) |
+| 8 | low | A symlinked `.cress.json` is followed and partly echoed |
+| 9 | low | `##[` commands survive code spans (runner behaviour reasoned) |
+| 10 | low | A `path` starting with `-` gives a green run; `fail-on-review: True` is ignored |
+| 11 | low | Unpinned `setup-node`, `@main` in the example, no `pull_request_target` warning (reasoned) |
+| 12 | low | Role tests send writes and deletes without opt-in |
+
+Also open, found while repeating the Hono run: `cress.lock` and the comment record literal arguments, including a password written in `basicAuth(...)`.
