@@ -39,7 +39,7 @@ It refuses any host other than this machine, skips cases that lack a credential 
 
 ### GitHub Action
 
-The repository ships a composite action that comments the authorization diff on a pull request. It has been tested with a stand-in for the GitHub API, not yet on GitHub, and is available once released.
+The repository ships a composite action that comments the authorization diff on a pull request. It has been run on GitHub in a private test repository. The tag used below exists only once 0.10.0-beta.1 is released.
 
 The comment names the commit it checked. A failed analysis, or a report that cannot be published, replaces the earlier comment and fails the job; long sections are cut with a count of what is left out. On fork pull requests the token is read-only, so there is only a warning.
 
