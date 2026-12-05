@@ -14,7 +14,7 @@ export interface LockApplication { application: string; framework: string; cover
 export interface Lock { lockVersion: typeof LOCK_VERSION; applications: LockApplication[]; routes: LockRoute[]; global: LockGlobal[] }
 
 export interface LockChange {
-  type: 'ROUTE_ADDED' | 'ROUTE_REMOVED' | 'ROUTE_MOVED' | 'HANDLER_CHANGED' | 'GUARD_ADDED' | 'GUARD_REMOVED' | 'GUARDS_REORDERED';
+  type: 'ROUTE_ADDED' | 'ROUTE_REMOVED' | 'ROUTE_MOVED' | 'HANDLER_CHANGED' | 'GUARD_ADDED' | 'GUARD_REMOVED' | 'REDACTED_ARGUMENT_CHANGED' | 'GUARDS_REORDERED';
   application: string; framework: string; method: string; path: string | null; handler: string; file: string;
   previousPath?: string | null; previousHandler?: string; guard?: LockGuard;
 }

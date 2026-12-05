@@ -6,7 +6,7 @@ import type { SupportNotice } from '../../src/multiframework/support';
 import { applicationLabel, frameworkLabel, Badge, Empty, Limits, Modal, Source } from './UI';
 
 const changeLabels: Record<LockChange['type'], string> = {
-  GUARD_REMOVED: 'Declaration removed', GUARD_ADDED: 'Declaration added', GUARDS_REORDERED: 'Declarations reordered',
+  GUARD_REMOVED: 'Declaration removed', GUARD_ADDED: 'Declaration added', GUARDS_REORDERED: 'Declarations reordered', REDACTED_ARGUMENT_CHANGED: 'Redacted argument changed',
   HANDLER_CHANGED: 'Handler changed', ROUTE_MOVED: 'Route moved', ROUTE_REMOVED: 'Route removed', ROUTE_ADDED: 'Route added',
 };
 const endpoint = (method: string, path: string | null) => method === 'GLOBAL' ? 'Global declaration' : `${method} ${path ?? 'Unresolved path'}`;
