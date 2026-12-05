@@ -60,10 +60,14 @@ const route = (method: string, path: string | null) => `${method} ${path ?? '<un
 const changeLine = (c: LockChange) => `${c.type} ${c.application} ${c.method === 'GLOBAL' ? 'GLOBAL' : route(c.method, c.path)}${c.previousPath !== undefined ? ` (was ${c.previousPath ?? '<unresolved>'})` : ''}${c.previousHandler ? ` (handler was ${c.previousHandler})` : ''}${c.guard ? ` ${c.guard.expression}` : ''} [${c.file}]`;
 const headline: Record<CheckResult['status'], string> = { PASS: 'No differences that require review were observed.', REVIEW_REQUIRED: 'Review required.', UNKNOWN: 'Evidence unknown: part of this project was not read.' };
 
-/** Base changes alone keep exit code 0, so the words must not read as "nothing happened". */
+/** A passing exit code must not read as "nothing to look at" when something below asks for review. */
 function summary(result: CheckResult): string {
-  const count = result.diff?.changes.length ?? 0;
-  return result.status === 'PASS' && count ? `No lock or policy divergence, but ${count} change(s) against the base need reading.` : headline[result.status];
+  if (result.status !== 'PASS') return headline[result.status];
+  const pending = [
+    result.diff?.changes.length && `${result.diff.changes.length} change(s) against the base need reading`,
+    result.anomalies.length && `${result.anomalies.length} sibling difference(s) need reading`,
+  ].filter(Boolean);
+  return pending.length ? `No lock or policy divergence, but ${pending.join(' and ')}.` : headline.PASS;
 }
 
 export function formatCheck(result: CheckResult): string {
