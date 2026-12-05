@@ -27,7 +27,9 @@ The owner authorized commit, push, pull request, merge, tag and a pre-release, r
 - [x] C, G and the lows marked to fix
 - [x] Gate review; its highs 2-7 fixed
 - [x] Design PDF removed from the branch history (local backup branches, never pushed, still hold it)
-- [ ] Pull request, CI, Action run on GitHub
+- [x] Pull request lucasonline0/cress#20 (draft)
+- [x] Action run on GitHub in the private repository lucasonline0/cress-action-test (pull request 1), including the `##[` case. The repository was left in place: deleting data was not authorized.
+- [ ] CI on the pull request: see the checks there
 - [ ] Merge and pre-release: blocked by the open high in AUDIT (finding 1 of the third review)
 
 ## Waiting for the owner
