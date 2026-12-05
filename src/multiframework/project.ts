@@ -33,6 +33,9 @@ function rebase(source: SourceLocation, root: string): SourceLocation {
 function rebaseDeclaration(declaration: AuthorizationDeclaration, root: string): ProjectDeclaration {
   return { ...declaration, source: rebase(declaration.source, root) };
 }
+const sources = new WeakMap<object, ProjectFile[]>();
+/** The files an analysis was read from, kept in memory only. */
+export const sourcesOf = (analysis: object): ProjectFile[] => sources.get(analysis) ?? [];
 /** Analyze a snapshot using the same adapters for a working tree and a baseline. */
 export function analyzeProjectSources(root: string, files: ProjectFile[], inputWarnings: string[] = []): ProjectAnalysis {
   const absolute = path.resolve(root); const other = scanFrameworkSources(files);
@@ -76,7 +79,9 @@ export function analyzeProjectSources(root: string, files: ProjectFile[], inputW
     ...(route.nestjs && { nestjs: { ...route.nestjs, authorizationDeclarations: route.nestjs.authorizationDeclarations.map(seal),
       guards: route.nestjs.guards.map(redact), roles: route.nestjs.roles.map(redactRole), facts: route.nestjs.facts.map(redact) } }) }));
   const sealedGlobals = globalDeclarations.map(item => ({ ...item, declaration: seal(item.declaration) }));
-  return { schemaVersion: 2, root: absolute, applications, routes: sealedRoutes, globalDeclarations: sealedGlobals, scannedFiles: files.length, warnings: [...new Set(warnings)].sort(), support: supportNotices({ applications, routes, warnings: [...new Set(warnings)].sort() }) };
+  const analysis: ProjectAnalysis = { schemaVersion: 2, root: absolute, applications, routes: sealedRoutes, globalDeclarations: sealedGlobals, scannedFiles: files.length, warnings: [...new Set(warnings)].sort(), support: supportNotices({ applications, routes, warnings: [...new Set(warnings)].sort() }) };
+  sources.set(analysis, files);
+  return analysis;
 }
 export function analyzeProject(inputPath: string): ProjectAnalysis {
   const root = path.resolve(inputPath);
