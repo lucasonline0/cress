@@ -101,7 +101,8 @@ Known limits, shown as such by the product:
 
 - Windows and macOS: no machine available.
 - Code signing: no certificates.
-- The GitHub Action on GitHub: needs a push, not authorized. `scripts/action.sh` is tested with a stand-in `gh`.
+- The GitHub Action on a fork pull request (read-only token) and with a failing analysis: tested only with a stand-in `gh`.
+- The GitHub Action on GitHub, same-repository pull request: **verified** on 2026-12-05 in a private test repository. Job failed with exit 3 on removed guards, one comment was created and then updated after approval (exit 0), route paths holding `##[error]` and `::error::` produced no annotation, and the rendered comment held no link or mention.
 
 ## Second round, 2026-12-05
 
@@ -170,6 +171,6 @@ The fixes for 2-7 were not reviewed by another subagent.
 - **High: finding 1.** It needs control-flow or runtime knowledge that a source reader does not have. No merge or release while it counts as an open high; the owner decides whether it is an accepted, documented limit.
 - Medium 8, lows 9 and 10.
 - A new route registered in a way Cress does not read is not detected.
-- First-round low 9: see the Action run in PROGRESS.md.
+- First-round low 9 (`##[` commands): not reproduced on GitHub, see the Action run above.
 - Stale comment if the build step fails or the job is cancelled; documented with `concurrency` in the README.
 - The removal gate has no desktop screen. Policies on redacted literals may show `UNKNOWN` in the desktop app. Route paths are not redacted. Some harmless strings are redacted.
