@@ -25,7 +25,9 @@ const sorted = <T>(items: T[]) => [...items].sort((a, b) => order(JSON.stringify
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
 const guardOf = (d: ProjectDeclaration): LockGuard => ({ expression: flat(d.expression ?? '<unresolved>'), kind: d.kind, scope: d.scope, file: d.source.file });
 
-export function createLock(analysis: ProjectAnalysis): Lock {
+/** `text` is replaced only to compare two sources in memory; a lock that is written always uses the redacted expression. */
+export function createLock(analysis: ProjectAnalysis, text: (declaration: ProjectDeclaration) => string | null = d => d.expression): Lock {
+  const guard = (d: ProjectDeclaration) => guardOf({ ...d, expression: text(d) });
   return {
     lockVersion: LOCK_VERSION,
     applications: sorted(analysis.applications.map(app => ({
@@ -34,9 +36,9 @@ export function createLock(analysis: ProjectAnalysis): Lock {
     }))),
     routes: sorted(analysis.routes.map(route => ({
       application: route.application, framework: route.framework, method: route.method, path: route.path,
-      handler: flat(route.handler), file: route.source.file, guards: route.declarations.filter(d => !unrelatedToAccess(d)).map(guardOf),
+      handler: flat(route.handler), file: route.source.file, guards: route.declarations.filter(d => !unrelatedToAccess(d)).map(guard),
     }))),
-    global: sorted(analysis.globalDeclarations.filter(item => !unrelatedToAccess(item.declaration)).map(item => ({ application: item.application, framework: item.framework, ...guardOf(item.declaration) }))),
+    global: sorted(analysis.globalDeclarations.filter(item => !unrelatedToAccess(item.declaration)).map(item => ({ application: item.application, framework: item.framework, ...guard(item.declaration) }))),
   };
 }
 
