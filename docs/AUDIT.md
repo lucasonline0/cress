@@ -164,13 +164,29 @@ A third subagent reviewed only the gate:
 | 9 | low | A regex containing `/*` hides later opt-outs | open |
 | 10 | low | Moving `@Public` between identical contexts is reported only as a removal | open |
 
-The fixes for 2-7 were not reviewed by another subagent.
+## Fourth round, 2026-12-05: the six fixes of the third
+
+| # | Severity | Finding | Result |
+| --- | --- | --- | --- |
+| H1 | high | A partly read application switched off the decoy check | fixed |
+| H2 | high | Mount paths written as an array, regex, call or condition | fixed |
+| H3 | high | An imported mount path constant could be changed | fixed |
+| H4 | high | `permitAll`/`hasRole` matchers widened across lines, trailing dots and comments | fixed |
+| H5 | high | Shadowing by `app.all` or another parameter name | fixed; `app.use(path, handler)` answering first falls under the accepted limit |
+| M1 | medium | A decoy router in the same file | open |
+| M2 | medium | A new use of an alias the base already imported | fixed |
+| F1 | noise | Comments or other matchers reported requirements as removed | fixed |
+| F2-F4 | noise | Renaming a file, adding a middleware before a guard, or widening an aliased import asks for approval | open |
+
+Tests: `test/gate-routes.test.ts`. These last fixes were not reviewed by another subagent.
+
+## Accepted limit
+
+On 2026-12-05 the owner accepted "the gate reads source and does not run it" as a documented limit **for 0.10.0-beta.1 only** (third round, finding 1). The output of every `check`, the pull request comment, the README and the release notes state it, including that a changed import or body of a guard is not detected.
 
 ## Open
 
-- **High: finding 1.** It needs control-flow or runtime knowledge that a source reader does not have. No merge or release while it counts as an open high; the owner decides whether it is an accepted, documented limit.
-- Medium 8, lows 9 and 10.
+- Third round: finding 1 (accepted limit, above), lows 9 and 10. Fourth round: M1, F2, F3, F4.
 - A new route registered in a way Cress does not read is not detected.
-- First-round low 9 (`##[` commands): not reproduced on GitHub, see the Action run above.
 - Stale comment if the build step fails or the job is cancelled; documented with `concurrency` in the README.
 - The removal gate has no desktop screen. Policies on redacted literals may show `UNKNOWN` in the desktop app. Route paths are not redacted. Some harmless strings are redacted.
