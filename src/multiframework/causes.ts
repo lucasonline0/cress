@@ -1,3 +1,4 @@
+import { REDACTED } from './redact.js';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -23,12 +24,15 @@ function git(root: string, ...args: string[]): string | null {
 function commitFor(root: string, since: string | null, file: string, expression: string, direction: RootCause['direction']): Commit {
   // Observed expressions are whitespace-collapsed and may be truncated, so the file is compared the same way.
   const needle = expression.replace(/…$/, '').replace(/\s+/g, ' ');
-  const count = (revision: string) => (git(root, 'show', `${revision}:./${file}`) ?? '').replace(/\s+/g, ' ').split(needle).length - 1;
+  // A redacted literal matches whatever stood there. The match happens in memory and nothing of it is kept.
+  const pattern = new RegExp(needle.split(REDACTED).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^"\'`\\n]*?'), 'g');
+  const occurrences = (text: string) => text.match(pattern)?.length ?? 0;
+  const count = (revision: string) => occurrences((git(root, 'show', `${revision}:./${file}`) ?? '').replace(/\s+/g, ' '));
   const matches = (after: number, before: number) => direction === 'removed' ? after < before : after > before;
   if (git(root, 'rev-parse', '--git-dir') === null) return { state: 'unavailable' };
   let working = '';
   try { working = readFileSync(path.join(root, file), 'utf8').replace(/\s+/g, ' '); } catch { /* A deleted file holds no occurrences. */ }
-  if (matches(working.split(needle).length - 1, count('HEAD'))) return { state: 'uncommitted' };
+  if (matches(occurrences(working), count('HEAD'))) return { state: 'uncommitted' };
   if (!since) return { state: 'unavailable' };
   const log = git(root, 'log', '-n50', '--format=%h%x00%s', `${since}..HEAD`, '--', file) ?? '';
   for (const entry of log.split('\n').filter(Boolean)) {
