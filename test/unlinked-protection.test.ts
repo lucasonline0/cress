@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkProject, formatCheck, formatCheckMarkdown } from '../src/multiframework/check.js';
+import { findProtections } from '../src/multiframework/protections.js';
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -145,5 +146,51 @@ describe('review: removals that still passed', () => {
   it('marks protections outside every application as partially read', () => {
     const result = repo({ 'api/pom.xml': pom, 'api/src/main/java/R.java': root, 'shared/src/main/java/C.java': '@PreAuthorize("x")\nclass C {}\n' }).check();
     expect(result.support.flatMap(n => n.reasons).join(' ')).toContain('shared/src/main/java/C.java');
+  });
+});
+
+describe('second review', () => {
+  it.each<[string, Record<string, string>, string, string, string]>([
+    ['Go negated condition', mani.go, 'a.go', 'package a\nfunc remove(r R) {\n if !isAuthorized(r) {\n  return\n }\n del()\n}\n', 'package a\nfunc remove(r R) {\n del()\n}\n'],
+    ['Rust negated condition', mani.rs, 'src/a.rs', 'fn f(r: R) {\n if !isAuthorized(&r) {\n  return;\n }\n}\n', 'fn f(r: R) {\n}\n'],
+    ['bare reference in tsx', mani.js, 'a.tsx', "r.use('/admin/*', requireAuth);\n", "r.use('/admin/*');\n"],
+    ['array reference in tsx', mani.js, 'a.tsx', 'x({ middleware: [requireAuth] });\n', 'x({ middleware: [] });\n'],
+    ['authenticateToken', mani.js, 'a.js', 'reg(table, authenticateToken, h);\n', 'reg(table, h);\n'],
+    ['Laravel $middleware property', mani.php, 'a.php', "<?php\nclass A { protected $middleware = ['auth']; }\n", '<?php\nclass A { }\n'],
+    ["Laravel 'middleware' key", mani.php, 'a.php', "<?php\n$x = ['middleware' => 'auth'];\n", '<?php\n$x = [];\n'],
+    ['multi-line option switched off', mani.js, 'a.js', 'x({\n  requireAuth: true });\n', 'x({\n  requireAuth: false });\n'],
+    ['widened regex argument', mani.js, 'a.js', 'x(requireAuth({ skip: /^\\/health$/ }));\n', 'x(requireAuth({ skip: /.*/ }));\n'],
+    ['regex-looking string', mani.js, 'a.js', "log('=/', requireAuth, '/');\n", "log('=/', '/');\n"],
+  ])('fails: %s', (_, manifest, name, before, after) => {
+    expect(removedBy(manifest, name, before, after).map(r => r.type)).toContain('DECLARATION_REMOVED');
+  });
+
+  it.each<[string, Record<string, string>, string, string, string]>([
+    ['body of a wrapped handler', mani.js, 'a.ts', 'export const remove = requireAuth(async (user) => {\n  await db.del(user.id);\n});\n', 'export const remove = requireAuth(async (user) => {\n  await db.delete(user.id);\n});\n'],
+    ['body of a Go closure', mani.go, 'a.go', 'package a\nvar h = RequireAuth(func(w W) {\n a()\n})\n', 'package a\nvar h = RequireAuth(func(w W) {\n b()\n})\n'],
+    ['reformatting with a trailing comma and other quotes', mani.js, 'a.js', "x(requireRole('a', 'b'));\n", 'x(requireRole(\n  "a",\n  "b",\n));\n'],
+  ])('stays quiet: %s', (_, manifest, name, before, after) => {
+    expect(removedBy(manifest, name, before, after)).toEqual([]);
+  });
+
+  it('still sees the options of a wrapper', () => {
+    const wrap = (role: string) => `export const h = requireRole('${role}', async () => {\n  run();\n});\n`;
+    expect(removedBy(mani.js, 'a.ts', wrap('admin'), wrap('guest'))).toHaveLength(1);
+  });
+
+  it.each([
+    ['nested calls on one line', `${'verifyToken(function(){'.repeat(20000)}${'}'.repeat(40000)}\n`],
+    ['long arguments', `${`verifyToken(${'a,'.repeat(3000)}`.repeat(200)}\n`],
+    ['unclosed regex openings', `${'=/[a'.repeat(50000)}\n`],
+    ['unclosed comment openings', `${'/*a'.repeat(100000)}\n`],
+  ])('finishes on huge input: %s', (_, content) => {
+    const started = Date.now();
+    findProtections([{ file: 'a.js', content }], { routes: [], globalDeclarations: [] });
+    expect(Date.now() - started).toBeLessThan(5000);
+  }, 20000);
+
+  it('does not print a Ruby percent literal', () => {
+    const [removal] = removedBy(mani.rb, 'a.rb', 'before_action :require_token, token: %q|hunter2secret|\n', '\n');
+    expect(removal!.declaration).not.toContain('hunter2');
   });
 });

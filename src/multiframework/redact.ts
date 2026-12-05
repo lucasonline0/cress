@@ -17,7 +17,7 @@ const roleName = /^[A-Za-z][A-Za-z0-9_.:-]{0,39}$/;
 /** Identifier-shaped values that still read like a key or token. */
 const keyShaped = /^(?:sk|pk|rk|ghp|gho|github_pat|xox[a-z]|AKIA|eyJ)[_\-A-Z0-9]|(?=[A-Za-z0-9]*[0-9])(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{16,}/;
 
-const token = /\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$|%[qQwWiI]?(?:\[[^\]]*\]|\([^)]*\)|\{[^}]*\})|[rRbBuUfF]{0,2}(?:"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|[A-Za-z_$@][\w$]*|\d[\d_.]*|["'`][\s\S]*$|[\s\S]/g;
+const token = /\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$|%[qQwWiI]?(?:\[[^\]]*\]|\([^)]*\)|\{[^}]*\})|%[qQwWiI](?:\|[^|\n]*\||![^!\n]*!|<[^>\n]*>|\^[^^\n]*\^|\/[^/\n]*\/)|[rRbBuUfF]{0,2}(?:"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|[A-Za-z_$@][\w$]*|\d[\d_.]*|["'`][\s\S]*$|[\s\S]/g;
 
 /** Syntax the tokenizer cannot follow, where a literal could pass for code: regexes, comments, heredocs, raw and verbatim strings. */
 function unreadable(tokens: string[]): boolean {
@@ -43,7 +43,7 @@ export function redact(expression: string): string {
   for (let i = 0; i < tokens.length; i++) {
     const part = tokens[i]!;
     if (part.startsWith('/*') || part.startsWith('//')) continue;
-    if (part.startsWith('%') && part.length > 1) { output += `${part.slice(0, part.search(/[[({]/) + 1)}${REDACTED}${part.slice(-1)}`; previous = part; continue; }
+    if (part.startsWith('%') && part.length > 1) { output += `${part.slice(0, /[A-Za-z]/.test(part[1]!) ? 3 : 2)}${REDACTED}${part.slice(-1)}`; previous = part; continue; }
     const quoted = /^([rRbBuUfF]{0,2})("""|'''|"|'|`)([\s\S]*)$/.exec(part);
     if (quoted) {
       const [, prefix = '', quote = '"', rest = ''] = quoted;
