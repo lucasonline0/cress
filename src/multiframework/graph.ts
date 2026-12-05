@@ -1,5 +1,5 @@
 /** A small, language-neutral model of routers, so prefixes, mounts and middleware order are resolved in one place. */
-export type DeclarationKind = 'middleware' | 'decorator' | 'handler check' | 'route option' | 'helper call';
+export type DeclarationKind = 'middleware' | 'decorator' | 'handler check' | 'route option' | 'helper call' | `middleware after ${string}`;
 export type DeclarationScope = 'global' | 'router' | 'handler' | 'unknown';
 export interface Observed { expression: string; kind: DeclarationKind; scope: DeclarationScope; source: { file: string; line: number } }
 export interface RawRoute { method: string; path: string | null; handler: string; file: string; line: number; declarations: Observed[] }

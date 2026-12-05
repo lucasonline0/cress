@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { all, field, kid, kids, line, literal, looksLikeCheck, parseSource, short, type Node } from './ast.js';
 import type { ProjectFile } from './detection.js';
-import { RouterGraph, type Observed, type RouteResult, type Router } from './graph.js';
+import { RouterGraph, type DeclarationKind, type Observed, type RouteResult, type Router } from './graph.js';
 
 export type NodeFramework = 'hono' | 'express' | 'fastify' | 'koa' | 'elysia';
 const modules: Record<NodeFramework, RegExp> = { hono: /^(?:hono(?:\/.*)?|@hono\/.*)$/, express: /^express$/, fastify: /^fastify$/, koa: /^(?:koa|@koa\/router|koa-router)$/, elysia: /^elysia$/ };
@@ -371,11 +371,16 @@ export function analyzeNodeSources(framework: NodeFramework, files: ProjectFile[
         } else router.events.push({ type: 'use', pattern: groupPrefix, declarations: [observed(module, first, 'middleware', 'router')] });
       } else if (call.name === 'use' || call.name === 'onBeforeHandle' || call.name === 'derive') {
         const pattern = text !== null && call.args.length > 1 ? text : '';
+        // A first argument that is not written as a string may be a mount path: say what the rest depends on.
+        const target = pattern || call.args.length < 2 || !first || !/^(?:identifier|member_expression|template_string|binary_expression|subscript_expression)$/.test(String(first.kind())) ? undefined : first.text();
+        const value = target && all(module.root, 'variable_declarator').find(item => field(item, 'name')?.text() === target);
+        const constant = value ? literal(field(value, 'value')) : null;
+        const after: DeclarationKind = target ? `middleware after ${target.replace(/["'`][^"'`]*["'`]/g, '…')}${constant?.startsWith('/') ? `=${constant}` : ''}` : 'middleware';
         for (const arg of (pattern ? call.args.slice(1) : call.args).flatMap(flatten)) {
           if (/\.allowedMethods\(/.test(arg.text())) continue;
           const child = routerRef(module, arg, at);
           if (child && child !== router.id) router.events.push({ type: 'mount', prefix: joinedPrefix(pattern), child, declarations: [...local], file: module.file, line: call.line });
-          else router.events.push({ type: 'use', pattern: pattern ? joinedPrefix(pattern) : groupPrefix, declarations: [observed(module, arg, 'middleware', router.app ? 'global' : 'router')] });
+          else router.events.push({ type: 'use', pattern: pattern ? joinedPrefix(pattern) : groupPrefix, declarations: [observed(module, arg, arg === first ? 'middleware' : after, router.app ? 'global' : 'router')] });
         }
       } else if ((call.name === 'group' || call.name === 'guard') && framework === 'elysia') {
         const callback = call.args.find(isFunction);
