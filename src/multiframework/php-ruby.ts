@@ -12,9 +12,22 @@ export function analyzeLaravelSources(files: ProjectFile[]): RouteResult {
   for (const { file, root } of sources) for (const node of all(root, 'class_declaration')) controllers.set(field(node, 'name')!.text(), { file, node });
   const args = (node: Node) => { const list = field(node, 'arguments'); return list ? kids(list).map(item => kids(item).at(-1) ?? item) : []; };
   const elements = (node: Node | undefined): Node[] => !node ? [] : node.kind() === 'array_creation_expression' ? kids(node).map(item => kids(item).at(-1)!) : [node];
+  /** `$this->middleware(...)->only(...)` and `->except(...)` limit the actions it covers. */
+  function coversAction(call: Node, action: string): boolean {
+    let current = call;
+    for (let parent = current.parent(); parent?.kind() === 'member_call_expression'; parent = current.parent()) {
+      const limit = field(parent, 'name')!.text();
+      if (limit === 'only' || limit === 'except') {
+        const listed = args(parent).flatMap(elements).map(item => literal(item));
+        if ((limit === 'only') !== listed.includes(action)) return false;
+      }
+      current = parent;
+    }
+    return true;
+  }
   function controllerDeclarations(controller: string, action: string): Observed[] {
     const found = controllers.get(controller); if (!found) return [];
-    const result = all(found.node, 'member_call_expression').filter(call => field(call, 'name')!.text() === 'middleware' && field(call, 'object')!.text() === '$this').map(call => observed(found.file, call, 'middleware', 'router'));
+    const result = all(found.node, 'member_call_expression').filter(call => field(call, 'name')!.text() === 'middleware' && field(call, 'object')!.text() === '$this' && coversAction(call, action)).map(call => observed(found.file, call, 'middleware', 'router'));
     const method = all(found.node, 'method_declaration').find(item => field(item, 'name')!.text() === action);
     if (method) {
       const calls = [...all(method, 'member_call_expression'), ...all(method, 'scoped_call_expression'), ...all(method, 'function_call_expression')];
@@ -65,12 +78,15 @@ export function analyzeLaravelSources(files: ProjectFile[]): RouteResult {
           const at = line(registration.node.kind() === 'scoped_call_expression' ? registration.node : field(registration.node, 'name')!);
           const full = value === null || path === null ? null : joinPath(basePrefix ? joinPath(basePrefix, path) : path, value).replace(/\{(\w+)\??\}/g, '{$1}');
           if (/resource$/i.test(registration.name)) {
-            const resource = action?.text().replace(/::class$/, '').split('\\').at(-1) ?? '';
-            const limit = links.find(link => link.name === 'only' || link.name === 'except');
-            const listed = limit ? limit.args.flatMap(elements).map(item => literal(item)) : [];
+            const resource = (literal(action) ?? action?.text() ?? '').replace(/::class$/, '').split('\\').at(-1)!;
+            const limits = links.filter(link => link.name === 'only' || link.name === 'except').map(link => ({ only: link.name === 'only', listed: link.args.flatMap(elements).map(item => literal(item)) }));
+            if (third?.kind() === 'array_creation_expression') for (const item of kids(third)) {
+              const [key, value] = kids(item); const name = literal(key);
+              if (value && (name === 'only' || name === 'except')) limits.push({ only: name === 'only', listed: elements(value).map(entry => literal(entry)) });
+            }
             for (const [name, verb, suffix] of resourceActions) {
               if (registration.name === 'apiResource' && (name === 'create' || name === 'edit')) continue;
-              if (limit && (limit.name === 'only') !== listed.includes(name)) continue;
+              if (limits.some(limit => limit.only !== limit.listed.includes(name))) continue;
               routes.push({ method: verb, path: full === null ? null : `${full}${suffix.replace(':id', `{${value!.split('/').at(-1)!.replace(/s$/, '')}}`)}`, handler: `${resource}@${name}`, file, line: at, declarations: [...declarations, ...controllerDeclarations(resource, name)] });
             }
             return;
