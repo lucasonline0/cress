@@ -22,23 +22,74 @@ function code(source: ProjectFile): string {
 }
 
 const decoratorOnly = /^(?:@[\w.]+(?:\([^{]*\))?|\[[^\]]*\]|#\[.*\])$/;
+/** A call that says what a chain applies to: walking back stops once it is included. */
+const subject = /^(?:\w*[Mm]atchers?|anyRequest|anyExchange|pathMatchers|Map[A-Z]\w*|route|path)$/;
+
+/** The same text with comments blanked, and strings too unless kept. Offsets and lines do not move. */
+function blank({ file, content }: ProjectFile, keepStrings: boolean): string {
+  const hash = hashComments.test(file) ? '|#(?!\\[)[^\\n]*' : '';
+  const noise = new RegExp(`("""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`)|/\\*[\\s\\S]*?\\*/|//[^\\n]*${hash}`, 'g');
+  const spaces = (text: string) => text.replace(/[^\n]/g, ' ');
+  return content.replace(noise, (match, string: string | undefined) => string !== undefined && keepStrings ? match : spaces(match));
+}
+/** The index just after the parenthesis that closes the one at `open`. */
+function closing(mask: string, open: number): number {
+  for (let i = open, depth = 0; i < mask.length; i++) {
+    if (mask[i] === '(') depth++;
+    else if (mask[i] === ')' && --depth === 0) return i + 1;
+  }
+  return mask.length;
+}
+/** Where the chain feeding the call whose dot ends at `dot` starts, up to the call that names its subject. */
+function chainStart(mask: string, dot: number): number {
+  let at = dot;
+  while (at >= 0 && mask[at] === '.') {
+    let i = at - 1;
+    while (i >= 0 && /\s/.test(mask[i]!)) i--;
+    if (mask[i] === ')') for (let depth = 0; i >= 0; i--) {
+      if (mask[i] === ')') depth++;
+      else if (mask[i] === '(' && --depth === 0) { i--; break; }
+    }
+    let start = i;
+    while (start >= 0 && /[\w$]/.test(mask[start]!)) start--;
+    const name = mask.slice(start + 1, i + 1);
+    at = start;
+    while (at >= 0 && /\s/.test(mask[at]!)) at--;
+    if (subject.test(name) || mask[at] !== '.') return start + 1;
+  }
+  return at + 1;
+}
 
 /** Every use of an opt-out name, with the line it sits on and the declaration it applies to. */
 export function findOptOuts(files: ProjectFile[], names: string[]): OptOut[] {
-  // An opt-out imported under another name is used under that name, so the import itself counts.
-  const renamed = new RegExp(`(?<![\\w$])(?:${names.join('|')})(?=\\s+as\\s+[A-Za-z_$])`, 'g');
-  const word = new RegExp(`(?<![\\w$])(?:${names.join('|')})(?![\\w$])`, 'g');
   return files.filter(f => !manifest.test(f.file)).flatMap(source => {
-    const lines = source.content.split('\n').map(l => l.trim());
-    const whole = strip(source).split('\n');
-    return code(source).split('\n').flatMap((kept, index) => [...kept.matchAll(word), ...(kept.trim() ? [] : (whole[index] ?? '').matchAll(renamed))].map(match => {
-      const line = lines[index] ?? '';
-      const next = decoratorOnly.test(line) ? lines.slice(index + 1).find(l => l && !decoratorOnly.test(l)) ?? '' : '';
-      // A chained call means what the statement before it says, so a matcher on an earlier line counts.
-      const statement: string[] = [];
-      if (/^[.)]/.test(line)) for (let i = index - 1; i >= 0 && statement.length < 20 && !/[;{}]$/.test(lines[i]!); i--) statement.unshift(lines[i]!);
-      return { file: source.file, name: match[0], line, context: statement.length ? statement.join(' ') : next.split('{')[0]!.trim() };
-    }));
+    const mask = blank(source, false); const written = blank(source, true);
+    // An opt-out imported under another name is used under that name: the import counts, and so does each use.
+    const aliases = [...mask.matchAll(new RegExp(`(?<![\\w$])(?:${names.join('|')})\\s+as\\s+([A-Za-z_$][\\w$]*)`, 'g'))];
+    const word = new RegExp(`(?<![\\w$])(?:${[...names, ...aliases.map(a => a[1]!.replaceAll('$', '\\$'))].join('|')})(?![\\w$])`, 'g');
+    const searched = code(source).split('\n'); const lines = source.content.split('\n').map(l => l.trim());
+    let offset = 0;
+    return mask.split('\n').flatMap((masked, index) => {
+      const start = offset; offset += masked.length + 1;
+      const kept = searched[index] ?? '';
+      return [...masked.matchAll(word)].flatMap(match => {
+        const imported = !kept.trim();
+        if (imported && !/^\s+as\s+[A-Za-z_$]/.test(masked.slice(match.index + match[0].length))) return [];
+        const at = start + match.index;
+        let before = at - 1;
+        while (before >= 0 && /\s/.test(mask[before]!)) before--;
+        if (mask[before] === '.' && !imported) {
+          // A chained call means what the chain before it says; comments and other rules are not part of it.
+          let end = at + match[0].length;
+          if (/^\s*\(/.test(mask.slice(end))) end = closing(mask, mask.indexOf('(', end));
+          const compact = (from: number, to: number) => written.slice(from, to).replace(/\s+/g, '');
+          return [{ file: source.file, name: match[0], line: compact(at, end), context: compact(chainStart(mask, before), before) }];
+        }
+        const line = lines[index] ?? '';
+        const next = decoratorOnly.test(line) ? lines.slice(index + 1).find(l => l && !decoratorOnly.test(l)) ?? '' : '';
+        return [{ file: source.file, name: match[0], line, context: next.split('{')[0]!.trim() }];
+      });
+    });
   });
 }
 
