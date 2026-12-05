@@ -10,9 +10,18 @@ export function loadPolicies(root: string): Policy[] {
   const file = path.join(root, '.cress.json');
   return existsSync(file) ? parsePolicies(readFileSync(file, 'utf8')) : [];
 }
+function parseConfig(content: string): unknown {
+  try { return JSON.parse(content); } catch (error) { throw new Error(`Invalid .cress.json: ${error instanceof Error ? error.message : String(error)}`); }
+}
+/** Extra opt-out names. They add to the built-in list and can never shorten it. */
+export function parseOptOuts(content: string): string[] {
+  const list = (parseConfig(content) as { optOuts?: unknown } | null)?.optOuts ?? [];
+  if (!Array.isArray(list) || !list.every(n => typeof n === 'string' && /^[A-Za-z_]\w*$/.test(n))) throw new Error('Invalid .cress.json: optOuts must be an array of names.');
+  return list as string[];
+}
 export function parsePolicies(content: string): Policy[] {
-  let value: unknown;
-  try { value = JSON.parse(content); } catch (error) { throw new Error(`Invalid .cress.json: ${error instanceof Error ? error.message : String(error)}`); }
+  let value = parseConfig(content);
+  if (value && typeof value === 'object' && !Array.isArray(value) && !('policies' in value) && 'optOuts' in value) value = { policies: [] };
   if (!value || typeof value !== 'object' || Array.isArray(value) || !Array.isArray((value as { policies?: unknown }).policies)) throw new Error('Invalid .cress.json: policies must be an array.');
   return (value as { policies: unknown[] }).policies.map((entry, index) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`Invalid policy ${index + 1}.`);
