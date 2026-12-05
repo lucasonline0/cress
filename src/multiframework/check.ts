@@ -1,4 +1,4 @@
-import { causeSentence, commitLabel, lockCommit, rootCauses, type RootCause } from './causes.js';
+import { affected, causeSentence, commitLabel, lockCommit, rootCauses, type RootCause } from './causes.js';
 import { compareLock, createLock, LOCK_FILE, readLock, type LockChange } from './lock.js';
 import { loadPolicies, evaluatePolicies, type PolicyResult } from './policies.js';
 import { compareProject, type ProjectDiff } from './project-diff.js';
@@ -45,7 +45,7 @@ const headline: Record<CheckResult['status'], string> = { PASS: 'No differences 
 export function formatCheck(result: CheckResult): string {
   const lines = ['cress — authorization check', '', `${result.status}: ${headline[result.status]}`];
   for (const notice of result.support) lines.push('', `${notice.level === 'none' ? 'Not read' : 'Partially read'}: ${notice.framework ?? 'project'} ${notice.application}`, ...notice.reasons.map(r => `  ${r}`));
-  if (result.lock.present) lines.push('', result.lock.changes.length ? `${result.lock.changes.length} difference(s) from ${LOCK_FILE}` : `No differences from ${LOCK_FILE}.`, ...result.lock.changes.map(c => `  ${changeLine(c)}`));
+  if (result.lock.present) lines.push('', result.lock.changes.length ? `${result.lock.changes.length} difference(s) from ${LOCK_FILE}` : `No differences from ${LOCK_FILE}.`, ...[...new Set(result.lock.changes.map(c => `  ${changeLine(c)}`))]);
   if (result.causes.length) lines.push('', 'Root causes', ...result.causes.flatMap(c => [`  ${causeSentence(c)}`, `    ${commitLabel(c.commit)}`]));
   if (result.anomalies.length) lines.push('', 'Sibling routes: review required', ...result.anomalies.map(a => `  ${route(a.method, a.path)} does not declare ${a.expression}; ${a.declaring} of ${a.siblings} sibling routes under ${a.resource} do. [${a.source.file}:${a.source.line}]`));
   if (result.diff) lines.push('', `${result.diff.changes.length} change(s) against ${result.diff.base}`, ...result.diff.changes.map(c => `  ${c.type} ${c.framework} ${c.application} ${route(c.method, c.path)}`));
@@ -66,7 +66,7 @@ export function formatCheckMarkdown(result: CheckResult): string {
     if (rows.length > 50) lines.push(`- ${rows.length - 50} more not shown; run \`cress check\` locally.`);
   };
   section('Not fully read', result.support.map(n => `- ${n.level === 'none' ? 'Not read' : 'Partially read'}: ${code(n.application)} ${n.framework ?? ''}: ${n.reasons.slice(0, 3).map(code).join(', ')}`));
-  section('Root causes', result.causes.map(c => `- ${c.global ? 'Global declaration' : 'Declaration'} ${code(c.expression)} ${c.direction === 'removed' ? 'removed from' : 'added in'} ${code(c.file)}: ${c.routes.length} route(s) affected (${c.commit.state === 'committed' ? `${code(c.commit.hash)} ${code(c.commit.subject)}` : commitLabel(c.commit)})`));
+  section('Root causes', result.causes.map(c => `- ${c.global ? 'Global declaration' : 'Declaration'} ${code(c.expression)} ${c.direction === 'removed' ? 'removed from' : 'added in'} ${code(c.file)}: ${affected(c)} (${c.commit.state === 'committed' ? `${code(c.commit.hash)} ${code(c.commit.subject)}` : commitLabel(c.commit)})`));
   section(result.lock.present ? 'Differences from cress.lock' : 'Route changes', result.lock.present
     ? result.lock.changes.map(c => `- ${c.type} ${code(c.application)} ${c.method} ${code(c.path ?? '<unresolved>')}${c.guard ? ` ${code(c.guard.expression)}` : ''} in ${code(c.file)}`)
     : (result.diff?.changes ?? []).map(c => `- ${c.type} ${code(c.application)} ${c.method} ${code(c.path ?? '<unresolved>')}`));
