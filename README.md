@@ -140,7 +140,7 @@ Add a `.cress.json` at the project root. Policies match an exact framework, meth
 }
 ```
 
-Run `cress check . --base main`, or add `--format json` for machine-readable output. `PASS` means all declarations were observed, not that runtime access is proven. `REVIEW_REQUIRED` means an expected declaration observed at the baseline is no longer observed on the matching route. `UNKNOWN` means the route or declaration could not be established with sufficient coverage. Other authorization may exist. Exit codes: `0` for no verified divergence (including unknowns), `3` for a review-required divergence, `1` for an analysis, Git or configuration error, and `2` for invalid command options.
+Run `cress check . --base main`, or add `--format json` for machine-readable output. `PASS` means all declarations were observed, not that runtime access is proven. `REVIEW_REQUIRED` means an expected declaration observed at the baseline is no longer observed on the matching route. `UNKNOWN` means the route or declaration could not be established with sufficient coverage. Other authorization may exist. Exit codes: `0` for no policy or lock divergence (including unknowns), `3` when review is required, `1` for an analysis, Git or configuration error, and `2` for invalid command options. Route and declaration changes against `--base` are listed even when the exit code is `0`.
 
 Example GitHub Actions step (ensure the base branch is fetched):
 
