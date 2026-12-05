@@ -90,3 +90,10 @@ Known limits, shown as such by the product:
 | Mascot without WebGL | Falls back to the SVG | ok; the 3D rendering was **not verified** |
 | `design-qa.md` | Records visual verification as blocked | stale internal note, not published |
 
+## Documentation
+
+| Item | Result |
+| --- | --- |
+| README told users to download builds from Actions artifacts although releases are published | fixed |
+| README did not describe `lock`, `check`, role tests, the Action or the support notice | fixed |
+
