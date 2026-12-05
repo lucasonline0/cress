@@ -144,9 +144,32 @@ Known limits, shown as such by the product:
 
 Tests: `test/security-review2.test.ts`.
 
+## Third round, 2026-12-05
+
+Fixed after round two: C (a protected route that is no longer read fails), G (added opt-outs fail), and the lows 7, 8, 10, 11 and 12. Tests: `test/gate-routes.test.ts`, `test/security-lows.test.ts`.
+
+A third subagent reviewed only the gate:
+
+| # | Severity | Finding | Result |
+| --- | --- | --- | --- |
+| 1 | high | A registration behind `if (…)` or inside an uncalled function still counts as protection | **open** |
+| 2 | high | A guard moved behind a non-literal mount path passed | fixed |
+| 3 | high | A decoy in another file replaced an unread route | fixed |
+| 4 | high | A duplicate hid the loss of the protected registration | fixed |
+| 5 | high | An unguarded registration added before a guarded one passed | fixed |
+| 6 | high | An opt-out imported under another name passed | fixed |
+| 7 | high | A `permitAll` matcher on another line could be widened; removed filter-chain requirements passed | fixed |
+| 8 | medium | A guard name importing something else, or a changed guard body, passes | open, documented |
+| 9 | low | A regex containing `/*` hides later opt-outs | open |
+| 10 | low | Moving `@Public` between identical contexts is reported only as a removal | open |
+
+The fixes for 2-7 were not reviewed by another subagent.
+
 ## Open
 
-- **C and G above.** C means the removal gate is not a guarantee: it sees what Cress can read. This item makes a "passed" result misleading for such code and should be decided before publishing.
-- Moving routes into ignored directories (`vendor`, `build`, `dist`, `target`, `obj`) has the same effect as C.
-- Lows from the first round: one comment marker for every `path` (7); a symlinked `.cress.json` is followed and echoed on error (8); `##[` commands outside the stopped block (9); a `path` starting with `-` gives a green run and `fail-on-review: True` is ignored (10); unpinned `setup-node`, `@main` example, no `pull_request_target` warning (11); role tests send writes and deletes without opt-in (12).
-- The removal gate has no desktop screen. Policies on redacted literals may show `UNKNOWN` in the desktop app. Route paths are not redacted. Some harmless strings are redacted (Spring SpEL, ASP.NET `Roles = "..."`, Python `scopes=`, `forRoutes` paths).
+- **High: finding 1.** It needs control-flow or runtime knowledge that a source reader does not have. No merge or release while it counts as an open high; the owner decides whether it is an accepted, documented limit.
+- Medium 8, lows 9 and 10.
+- A new route registered in a way Cress does not read is not detected.
+- First-round low 9: see the Action run in PROGRESS.md.
+- Stale comment if the build step fails or the job is cancelled; documented with `concurrency` in the README.
+- The removal gate has no desktop screen. Policies on redacted literals may show `UNKNOWN` in the desktop app. Route paths are not redacted. Some harmless strings are redacted.
