@@ -11,7 +11,7 @@ import { analyzeProject, type ProjectAnalysis } from './project.js';
 import { siblingAnomalies, type SiblingAnomaly } from './siblings.js';
 import type { SupportNotice } from './support.js';
 
-export const LIMITS = 'Static observations from source. They do not establish runtime access, and global middleware or infrastructure policy may not be evaluated.';
+export const LIMITS = 'Static observations from source. They do not establish runtime access, and global middleware or infrastructure policy may not be evaluated. Cress reads source and does not run it: a protection that stays written but stops applying, a changed import of a guard and a changed guard body are not detected.';
 
 /**
  * The lock keeps redacted text only, so a change inside a literal is found by reading the source of the
