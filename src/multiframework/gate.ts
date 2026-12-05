@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { compareLock, createLock, type Lock, type LockGuard, type LockRoute } from './lock.js';
-import { addedOptOuts, DEFAULT_OPT_OUTS } from './opt-outs.js';
+import { addedOptOuts, DEFAULT_OPT_OUTS, removedRequirements, type OptOut } from './opt-outs.js';
 import { sourcesOf, type ProjectAnalysis } from './project.js';
 import { redact, written } from './redact.js';
 
@@ -11,7 +11,7 @@ export const APPROVALS_FILE = 'cress.approvals.json';
 export interface Removal {
   /** Identifies this removal. Derived only from redacted text. */
   id: string;
-  type: 'DECLARATION_REMOVED' | 'ROUTE_REMOVED' | 'ROUTE_UNREAD' | 'OPT_OUT_ADDED';
+  type: 'DECLARATION_REMOVED' | 'ROUTE_REMOVED' | 'ROUTE_SHADOWED' | 'ROUTE_UNREAD' | 'OPT_OUT_ADDED';
   application: string; framework: string; method: string; path: string | null; declaration: string; file: string;
   approval?: { reason: string };
 }
@@ -34,19 +34,16 @@ function removalsBetween(reference: Lock, current: Lock): Found[] {
   const result: Found[] = [];
   const unread = (r: { application: string; framework: string }) => current.applications.find(a => a.application === r.application && a.framework === r.framework)?.coverage !== 'read';
   const had = new Set(reference.routes.map(r => JSON.stringify([identity(r), r.handler])));
+  result.push(...registrationRemovals(reference, current, unread));
   for (const change of compareLock(reference, current)) {
     if (change.type === 'GUARD_REMOVED') {
       result.push(found('DECLARATION_REMOVED', change.method === 'GLOBAL' ? { ...change, path: null } : change, change.guard));
     } else if (change.type === 'ROUTE_MOVED' && change.path === null) {
       result.push(found('ROUTE_UNREAD', { ...change, path: change.previousPath ?? null }));
-    } else if (change.type === 'ROUTE_REMOVED' || (change.type === 'ROUTE_MOVED' && change.previousPath !== change.path)) {
-      const from = change.type === 'ROUTE_MOVED' ? change.previousPath! : change.path;
-      if (change.type === 'ROUTE_REMOVED' && unread(change)) { result.push(found('ROUTE_UNREAD', change)); continue; }
-      const old = reference.routes.find(r => identity(r) === JSON.stringify([change.application, change.framework, change.method, from]) && r.handler === change.handler);
+    } else if (change.type === 'ROUTE_REMOVED') {
+      if (unread(change)) { result.push(found('ROUTE_UNREAD', change)); continue; }
+      const old = reference.routes.find(r => identity(r) === JSON.stringify([change.application, change.framework, change.method, change.path]) && r.handler === change.handler);
       if (!old) continue;
-      const protection = [...old.guards, ...reference.global.filter(g => g.application === old.application && g.framework === old.framework)];
-      if (protection.length) result.push(found('ROUTE_REMOVED', old, { expression: protection.map(g => g.expression).join(', '), kind: 'route', scope: 'route', file: old.file }));
-      if (change.type === 'ROUTE_MOVED') continue;
       // The same handler under a new route with fewer declarations is a removal, not a deleted route.
       const reappeared = current.routes.filter(r => r.framework === old.framework && !had.has(JSON.stringify([identity(r), r.handler])) && r.handler === old.handler
         && (!anonymous.test(old.handler) || (r.file === old.file && r.method === old.method)));
@@ -62,12 +59,59 @@ function removalsBetween(reference: Lock, current: Lock): Found[] {
   return result;
 }
 
+/** One removal for a whole route, naming everything that protected it. */
+function routeRemoval(type: 'ROUTE_REMOVED' | 'ROUTE_SHADOWED', reference: Lock, route: LockRoute): Found {
+  const protection = protectionOf(reference, route);
+  return found(type, route, { expression: protection.map(g => g.expression).join(', '), kind: 'route', scope: 'route', file: route.file });
+}
+const protectionOf = (lock: Lock, route: LockRoute): LockGuard[] => [...route.guards, ...lock.global.filter(g => g.application === route.application && g.framework === route.framework)];
+const guardsKey = (r: LockRoute) => JSON.stringify(r.guards.map(g => [g.expression, g.kind, g.scope]));
+function grouped(routes: LockRoute[], key: (route: LockRoute) => string): Map<string, LockRoute[]> {
+  const groups = new Map<string, LockRoute[]>();
+  for (const route of routes) groups.set(key(route), [...(groups.get(key(route)) ?? []), route]);
+  return groups;
+}
+
+/**
+ * Registrations compared where they are written: a route in another file, or an equal one beside it,
+ * does not stand for one that is no longer read.
+ */
+function registrationRemovals(reference: Lock, current: Lock, unread: (r: LockRoute) => boolean): Found[] {
+  const result: Found[] = [];
+  const place = (r: LockRoute) => JSON.stringify([identity(r), r.file]);
+  const now = grouped(current.routes, place);
+  for (const [key, before] of grouped(reference.routes, place)) {
+    const here = now.get(key) ?? [];
+    let deficit = before.length - here.length;
+    if (deficit <= 0 || unread(before[0]!)) continue;
+    const left = here.map(guardsKey);
+    for (const route of before) {
+      const at = left.indexOf(guardsKey(route));
+      if (at >= 0) { left.splice(at, 1); continue; }
+      if (deficit > 0 && protectionOf(reference, route).length) { result.push(routeRemoval('ROUTE_REMOVED', reference, route)); deficit--; }
+    }
+  }
+  // An extra registration of a protected method and path, with less on it, may be the one that answers.
+  const heads = grouped(current.routes, identity);
+  for (const [key, before] of grouped(reference.routes, identity)) {
+    const exact = (r: LockRoute) => JSON.stringify([r.file, r.handler, guardsKey(r)]);
+    const remaining = before.map(exact);
+    const extra = (heads.get(key) ?? []).filter(r => { const at = remaining.indexOf(exact(r)); if (at >= 0) remaining.splice(at, 1); return at < 0; });
+    const kept = before.filter(r => r.guards.length && (heads.get(key) ?? []).some(h => exact(h) === exact(r)));
+    for (const route of kept) {
+      if (extra.some(e => route.guards.some(g => !e.guards.some(x => x.expression === g.expression)))) result.push(routeRemoval('ROUTE_SHADOWED', reference, route));
+    }
+  }
+  return result;
+}
+
 /** Opt-outs the head adds, whether or not a route reader associates them with a route. */
 function optOutRemovals(before: ProjectAnalysis, after: ProjectAnalysis, names: string[]): Found[] {
-  return addedOptOuts(sourcesOf(before), sourcesOf(after), names).map(o => ({
-    removal: { type: 'OPT_OUT_ADDED' as const, application: '.', framework: '', method: 'SOURCE', path: o.file, declaration: `${o.name}: ${o.line}${o.context ? ` ${o.context}` : ''}`, file: o.file },
-    key: JSON.stringify(['OPT_OUT_ADDED', o.file, o.name, o.line, o.context]),
-  }));
+  const source = (type: 'OPT_OUT_ADDED' | 'DECLARATION_REMOVED') => (o: OptOut): Found => ({
+    removal: { type, application: '.', framework: '', method: 'SOURCE', path: o.file, declaration: `${o.name}: ${o.line}${o.context ? ` ${o.context}` : ''}`, file: o.file },
+    key: JSON.stringify([type, o.file, o.name, o.line, o.context]),
+  });
+  return [...addedOptOuts(sourcesOf(before), sourcesOf(after), names).map(source('OPT_OUT_ADDED')), ...removedRequirements(sourcesOf(before), sourcesOf(after)).map(source('DECLARATION_REMOVED'))];
 }
 
 /**
