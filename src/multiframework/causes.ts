@@ -44,7 +44,9 @@ export function lockCommit(root: string): string | null {
 }
 
 /** cress.lock as it was committed, or null. */
-export const committedLock = (root: string, revision: string): string | null => git(root, 'show', `${revision}:./${LOCK_FILE}`);
+export const committedLock = (root: string, revision: string): string | null => committedFile(root, revision, LOCK_FILE);
+/** A project file at a revision that the caller has already resolved, or null when it did not exist. */
+export const committedFile = (root: string, revision: string, file: string): string | null => git(root, 'show', `${revision}:./${file}`);
 
 /** Group declaration changes that share one origin, so one edit reads as one finding. */
 export function rootCauses(root: string, since: string | null, changes: LockChange[], current: Lock): RootCause[] {
