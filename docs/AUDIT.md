@@ -4,7 +4,7 @@ Every function of the CLI, the desktop app and the website, what it promises, ho
 Results: **ok**, **fixed** (was broken or misleading, now covered by a test), **pointless** (no user effect), **not verified**.
 Date: 2026-12-05. Platform: Arch Linux x86_64. Analyzed projects were never executed.
 
-**Open items remain**: see the security review below. The change is not ready to publish.
+**Open items remain**: see "Open" at the end.
 
 ## How it was exercised
 
@@ -114,23 +114,39 @@ Known limits, shown as such by the product:
 | Sidebar scrollbars and highlight offset at 760x540 | smoke test, seen failing | fixed |
 | NestJS and Hono end to end (lock, clean check, removed check, exit 3) | `nestjs-realworld-example-app`, `honojs/examples/basic` | ok |
 
-## Security review (independent subagent) — open
+## Security review, first round (independent subagent)
 
-Findings 1 and 3 were reproduced a second time by the main session. Others are the reviewer's: reproduced unless noted. Nothing ran on GitHub.
+| # | Severity | Finding | Result |
+| --- | --- | --- | --- |
+| 1 | high | Role tests could send the credential to another host | fixed, `test/security-role-tests.test.ts` |
+| 2 | high | A pull request could remove a check and pass | fixed, `test/security-gate.test.ts` |
+| 3 | high | Forged `method` wrote Markdown, mentions and `::` commands | fixed, `test/security-method.test.ts` |
+| - | high | Literal secrets in the lock and comment | fixed, `test/security-redaction.test.ts` |
+| 4 | medium | Oversized or failed report left an older clean comment | fixed, `test/security-report.test.ts` |
+| 5 | medium | Edits past 157 characters were invisible | fixed, `test/security-truncation.test.ts` (the code changed with redaction; the test was run against the old reader afterwards and failed) |
+| 6 | medium | `UNKNOWN` exited 0 | fixed |
+| 7-12 | low | see "Open" | open |
 
-| # | Severity | Finding |
-| --- | --- | --- |
-| 1 | high | Role tests send the credential to another host for a path starting `//` or `/\` in an edited lock |
-| 2 | high | A pull request can remove a check, update or delete the lock, and pass. See [the proposal](PROPOSAL-removal-approval.md) |
-| 3 | high | Unescaped `method` forges Markdown, mentions, links and `::` commands in the comment and log |
-| 4 | medium | A report over GitHub's size limit leaves an older clean comment (API rejection reasoned) |
-| 5 | medium | Edits past 157 characters of a declaration are invisible |
-| 6 | medium | `UNKNOWN` exits 0 |
-| 7 | low/medium | One comment marker for every project path (reasoned) |
-| 8 | low | A symlinked `.cress.json` is followed and partly echoed |
-| 9 | low | `##[` commands survive code spans (runner behaviour reasoned) |
-| 10 | low | A `path` starting with `-` gives a green run; `fail-on-review: True` is ignored |
-| 11 | low | Unpinned `setup-node`, `@main` in the example, no `pull_request_target` warning (reasoned) |
-| 12 | low | Role tests send writes and deletes without opt-in |
+## Security review, second round (another subagent)
 
-Also open, found while repeating the Hono run: `cress.lock` and the comment record literal arguments, including a password written in `basicAuth(...)`.
+| # | Severity | Finding | Result |
+| --- | --- | --- | --- |
+| A | high | Source file turned into a symbolic link hid a removal | fixed |
+| B | high | Project directory turned into a symbolic link disabled the gate | fixed: refused with exit 1 |
+| C | high | A route registered in a way Cress does not read disappears and passes (`app['delete']`, aliases, loops, helpers) | **open** |
+| D | high | A guarded handler moved onto an existing path passed | fixed |
+| E | high | Literals in handler expressions were written | fixed |
+| F | high | Regexes, comments, heredocs, raw and verbatim strings leaked literals | fixed: the whole argument list is redacted |
+| G | medium | Adding an opt-out (`@Public()`) passes; only removals count | **open**, owner's decision |
+| H | low | A cut comment could show no unapproved removal | fixed |
+| I | low | A moved inline handler cannot be recognised | open |
+| J | low | Stale comment if the build step fails, the job is cancelled, or an older run finishes last | open; the "cannot list comments" message was fixed |
+
+Tests: `test/security-review2.test.ts`.
+
+## Open
+
+- **C and G above.** C means the removal gate is not a guarantee: it sees what Cress can read. This item makes a "passed" result misleading for such code and should be decided before publishing.
+- Moving routes into ignored directories (`vendor`, `build`, `dist`, `target`, `obj`) has the same effect as C.
+- Lows from the first round: one comment marker for every `path` (7); a symlinked `.cress.json` is followed and echoed on error (8); `##[` commands outside the stopped block (9); a `path` starting with `-` gives a green run and `fail-on-review: True` is ignored (10); unpinned `setup-node`, `@main` example, no `pull_request_target` warning (11); role tests send writes and deletes without opt-in (12).
+- The removal gate has no desktop screen. Policies on redacted literals may show `UNKNOWN` in the desktop app. Route paths are not redacted. Some harmless strings are redacted (Spring SpEL, ASP.NET `Roles = "..."`, Python `scopes=`, `forRoutes` paths).
