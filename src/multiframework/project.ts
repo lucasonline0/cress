@@ -24,6 +24,8 @@ export interface ProjectAnalysis {
   /** Applications read partially or not at all. */
   support: SupportNotice[];
 }
+/** Source decides this text and it reaches comments and logs: anything but a plain verb is unresolved. */
+export const isMethod = (method: string) => /^[A-Z]{1,20}$/.test(method);
 function belongs(file: string, root: string): boolean { return root === '.' || file.startsWith(`${root}/`); }
 function rebase(source: SourceLocation, root: string): SourceLocation {
   return { file: root === '.' ? source.file : `${root}/${source.file}`, line: source.line };
@@ -68,7 +70,7 @@ export function analyzeProjectSources(root: string, files: ProjectFile[], inputW
   routes.sort((a, b) => `${a.application}\0${a.framework}\0${a.method}\0${a.path}\0${a.source.file}\0${a.source.line}`.localeCompare(`${b.application}\0${b.framework}\0${b.method}\0${b.path}\0${b.source.file}\0${b.source.line}`));
   applications.sort((a, b) => a.root.localeCompare(b.root) || a.framework.localeCompare(b.framework));
   // Redact last, so nothing that leaves this function carries a literal.
-  const sealedRoutes = routes.map(route => ({ ...route, declarations: route.declarations.map(seal),
+  const sealedRoutes = routes.map(route => ({ ...route, ...(!isMethod(route.method) && { method: 'UNRESOLVED', status: 'UNRESOLVED' as const }), declarations: route.declarations.map(seal),
     ...(route.nestjs && { nestjs: { ...route.nestjs, authorizationDeclarations: route.nestjs.authorizationDeclarations.map(seal),
       guards: route.nestjs.guards.map(redact), roles: route.nestjs.roles.map(redactRole), facts: route.nestjs.facts.map(redact) } }) }));
   const sealedGlobals = globalDeclarations.map(item => ({ ...item, declaration: seal(item.declaration) }));
