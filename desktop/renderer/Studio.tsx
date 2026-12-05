@@ -1,3 +1,4 @@
+import { RoleTestsPanel } from './Lockfile';
 import React, { useEffect, useState } from 'react';
 import { frameworks, testExtension } from '../../src/multiframework/catalog';
 import type { AccessMatrix, TestRunner, TestScenario } from '../../src/multiframework/experience';
@@ -197,6 +198,7 @@ function StudioTemplate({ analysis, route, index, matrix }: { analysis: ProjectA
         <p role="status">{notice}</p>
       </>}
     </section>
+    <RoleTestsPanel/>
   </>;
 }
 
