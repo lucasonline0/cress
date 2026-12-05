@@ -278,3 +278,9 @@ body, .sidebar, .panel, .explorer, .summary-item { transition: background-color 
 .mascot-arm { transform-box: view-box; transform-origin: 290px 424px; }
 .welcome .mascot-arm, .onboarding .mascot-arm { animation: wave 3.2s ease-in-out infinite; }
 @keyframes wave { 0%, 40%, 100% { transform: rotate(0); } 8%, 24% { transform: rotate(-18deg); } 16%, 32% { transform: rotate(6deg); } }
+/* The smallest window is 540 px tall: tighten the rail so the sidebar never scrolls there. */
+@media (max-height: 600px) {
+  .sidebar { padding-block: 10px; gap: 2px; overflow-x: hidden; }
+  .sidebar nav { margin-top: 4px; gap: 2px; }
+  .sidebar nav button { height: 36px; min-height: 36px; }
+}
