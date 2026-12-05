@@ -70,4 +70,7 @@ jobs:
           (cd release-assets && sha256sum "Cress-$version.AppImage" > "Cress-$version.AppImage.sha256")
           mapfile -d '' -t assets < <(find release-assets -maxdepth 1 -type f \( -name '*.AppImage' -o -name '*.sha256' -o -name '*.exe' -o -name '*.zip' \) -print0)
           test "${#assets[@]}" -ge 2
-          gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" --title "Cress $version" --notes "A What's new window with pictures of all supported frameworks and a guide to the app. The update button moved to the top right. Cress now reopens by itself after updating on Linux; the update from an earlier version to 0.9.0 still needs one manual reopen. Packages are unsigned; static observations do not prove effective runtime authorization."
+          # A version with a suffix is a pre-release and must never become "latest".
+          channel=()
+          [[ "$version" == *-* ]] && channel=(--prerelease --latest=false)
+          gh release create "$tag" "${assets[@]}" "${channel[@]}" --target "$GITHUB_SHA" --title "Cress $version" --notes "cress.lock, the removal gate for check --base, and a GitHub Action that comments the authorization diff. Pre-release: the gate reads source and has documented limits. Packages are unsigned; static observations do not prove effective runtime authorization."
