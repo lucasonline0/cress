@@ -3,17 +3,30 @@
 set -euo pipefail
 
 report=$(mktemp)
+# Inputs are words, not options, and a typo must not silently turn a failing gate off.
+flag() {
+  case "${1,,}" in true|false) printf '%s' "${1,,}";; *) echo "::error::$2 must be true or false." >&2; return 2;; esac
+}
+fail_on_review=$(flag "${CRESS_FAIL:-true}" fail-on-review) || exit 2
+comment=$(flag "${CRESS_COMMENT:-true}" comment) || exit 2
+project=$CRESS_PATH
+[[ "$project" == -* ]] && project="./$project"
+# One comment per project path, so checking a second project never replaces the first.
 marker='<!-- cress-authorization-diff -->'
+case "$CRESS_PATH" in
+  .|./) ;;
+  *) marker="<!-- cress-authorization-diff path=$(printf '%s' "${CRESS_PATH%/}" | sha256sum | cut -c1-12) -->";;
+esac
 commit=""
 [[ "${CRESS_HEAD:-}" =~ ^[0-9a-f]{40,64}$ ]] && commit=$CRESS_HEAD
 commenting=false
-if [ "${CRESS_COMMENT:-true}" = "true" ] && [ -n "${CRESS_PR:-}" ]; then commenting=true; fi
+if [ "$comment" = "true" ] && [ -n "${CRESS_PR:-}" ]; then commenting=true; fi
 comments="repos/${GITHUB_REPOSITORY:-}/issues/${CRESS_PR:-}/comments"
 
 # The id of the comment an earlier run left, or nothing.
 earlier() {
   local ids
-  ids=$(gh api --paginate "$comments" --jq '.[] | select(.user.type == "Bot" and (.body | startswith("<!-- cress-authorization-diff -->"))) | .id') || return 1
+  ids=$(gh api --paginate "$comments" --jq ".[] | select(.user.type == \"Bot\" and (.body | startswith(\"$marker\"))) | .id") || return 1
   printf '%s' "${ids%%$'\n'*}"
 }
 update() { gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$1" "${@:2}" >/dev/null; }
@@ -25,8 +38,8 @@ retract() {
 **$2** Earlier results do not apply${commit:+ to commit $commit}."
 }
 
-args=(check "$CRESS_PATH" --format markdown)
-[ -n "${CRESS_BASE:-}" ] && args+=(--base "$CRESS_BASE")
+args=(check "$project" --format markdown)
+[ -n "${CRESS_BASE:-}" ] && args+=("--base=$CRESS_BASE")
 # Everything the check prints comes partly from the project: the runner must not read commands in it.
 token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 echo "::stop-commands::$token"
@@ -46,6 +59,9 @@ if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
   fi
   exit "$status"
 fi
+# The report starts with the generic marker line; this project's own takes its place.
+{ printf '%s\n' "$marker"; tail -n +2 "$report"; } >"$report.marked"
+mv "$report.marked" "$report"
 [ -n "$commit" ] && printf '\n_Checked commit %s._\n' "$commit" >>"$report"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$report" >>"$GITHUB_STEP_SUMMARY"; fi
 
@@ -65,4 +81,4 @@ if $commenting; then
   fi
 fi
 
-if [ "$status" -eq 3 ] && [ "${CRESS_FAIL:-true}" = "true" ]; then exit 3; fi
+if [ "$status" -eq 3 ] && [ "$fail_on_review" = "true" ]; then exit 3; fi
