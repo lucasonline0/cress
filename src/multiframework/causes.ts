@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { Lock, LockChange } from './lock.js';
 import { LOCK_FILE } from './lock.js';
 
@@ -7,7 +9,9 @@ export interface CauseRoute { method: string; path: string | null }
 export interface RootCause {
   direction: 'removed' | 'added'; expression: string; application: string; framework: string; file: string;
   /** The declaration is registered for the whole application. */
-  global: boolean; routes: CauseRoute[]; commit: Commit;
+  global: boolean;
+  /** False when the registration limits itself to routes Cress does not match, so no count is claimed. */
+  scopeKnown: boolean; routes: CauseRoute[]; commit: Commit;
 }
 
 function git(root: string, ...args: string[]): string | null {
@@ -15,18 +19,23 @@ function git(root: string, ...args: string[]): string | null {
   return result.status === 0 ? result.stdout : null;
 }
 
-/** The commit that last changed this expression after `since`; never a guess. */
+/** The newest commit after `since` that changed how often the expression appears; never a guess. */
 function commitFor(root: string, since: string | null, file: string, expression: string, direction: RootCause['direction']): Commit {
-  const head = git(root, 'show', `HEAD:./${file}`);
-  if (head === null && git(root, 'rev-parse', '--git-dir') === null) return { state: 'unavailable' };
-  const working = git(root, 'diff', '--quiet', 'HEAD', '--', file) === null;
-  const inHead = head?.includes(expression) ?? false;
-  // Removed but still committed, or added and not yet committed: the change is only in the working tree.
-  if (working && (direction === 'removed' ? inHead : !inHead)) return { state: 'uncommitted' };
+  // Observed expressions are whitespace-collapsed and may be truncated, so the file is compared the same way.
+  const needle = expression.replace(/…$/, '').replace(/\s+/g, ' ');
+  const count = (revision: string) => (git(root, 'show', `${revision}:./${file}`) ?? '').replace(/\s+/g, ' ').split(needle).length - 1;
+  const matches = (after: number, before: number) => direction === 'removed' ? after < before : after > before;
+  if (git(root, 'rev-parse', '--git-dir') === null) return { state: 'unavailable' };
+  let working = '';
+  try { working = readFileSync(path.join(root, file), 'utf8').replace(/\s+/g, ' '); } catch { /* A deleted file holds no occurrences. */ }
+  if (matches(working.split(needle).length - 1, count('HEAD'))) return { state: 'uncommitted' };
   if (!since) return { state: 'unavailable' };
-  const log = git(root, 'log', '-n1', '--format=%h%x00%s', `-S${expression}`, `${since}..HEAD`, '--', file);
-  const [hash, subject] = log?.trim().split('\0') ?? [];
-  return hash ? { state: 'committed', hash, subject: subject ?? '' } : { state: 'unavailable' };
+  const log = git(root, 'log', '-n50', '--format=%h%x00%s', `${since}..HEAD`, '--', file) ?? '';
+  for (const entry of log.split('\n').filter(Boolean)) {
+    const [hash, subject] = entry.split('\0');
+    if (hash && matches(count(hash), count(`${hash}^`))) return { state: 'committed', hash, subject: subject ?? '' };
+  }
+  return { state: 'unavailable' };
 }
 
 /** The reference point of a lock: the commit that last wrote it. */
@@ -42,23 +51,29 @@ export function rootCauses(root: string, since: string | null, changes: LockChan
     const direction = change.type === 'GUARD_REMOVED' ? 'removed' : 'added';
     const { expression, file } = change.guard;
     const key = JSON.stringify([direction, expression, change.application, change.framework, file]);
-    const cause = groups.get(key) ?? { direction, expression, application: change.application, framework: change.framework, file, global: false, routes: [], commit: { state: 'unavailable' } as Commit };
-    if (change.method === 'GLOBAL') cause.global = true;
-    else cause.routes.push({ method: change.method, path: change.path });
+    const cause = groups.get(key) ?? { direction, expression, application: change.application, framework: change.framework, file, global: false, scopeKnown: true, routes: [], commit: { state: 'unavailable' } as Commit };
+    if (change.method === 'GLOBAL') {
+      cause.global = true;
+      if (!/^(?:APP_GUARD|useGlobalGuards)$/.test(change.guard.kind)) cause.scopeKnown = false;
+    } else if (!cause.routes.some(r => r.method === change.method && r.path === change.path)) cause.routes.push({ method: change.method, path: change.path });
     groups.set(key, cause);
   }
   return [...groups.values()].map(cause => {
     // A global declaration without per-route entries covers the application's routes by registration.
-    if (cause.global && !cause.routes.length) cause.routes = current.routes.filter(r => r.application === cause.application && r.framework === cause.framework).map(r => ({ method: r.method, path: r.path }));
+    if (cause.global && cause.scopeKnown && !cause.routes.length) cause.routes = current.routes.filter(r => r.application === cause.application && r.framework === cause.framework).map(r => ({ method: r.method, path: r.path }));
     return { ...cause, commit: commitFor(root, since, cause.file, cause.expression, cause.direction) };
   }).sort((a, b) => Number(a.direction === 'added') - Number(b.direction === 'added') || b.routes.length - a.routes.length || a.expression.localeCompare(b.expression));
 }
 
 export function causeSentence(cause: RootCause): string {
-  const count = `${cause.routes.length} route${cause.routes.length === 1 ? '' : 's'} affected`;
-  return `${cause.global ? 'Global declaration' : 'Declaration'} ${cause.expression} ${cause.direction === 'removed' ? 'removed from' : 'added in'} ${cause.file}: ${count}`;
+  const expression = cause.expression.length > 90 ? `${cause.expression.slice(0, 87)}…` : cause.expression;
+  return `${cause.global ? 'Global declaration' : 'Declaration'} ${expression} ${cause.direction === 'removed' ? 'removed from' : 'added in'} ${cause.file}: ${affected(cause)}`;
 }
 export function commitLabel(commit: Commit): string {
   if (commit.state === 'committed') return `commit ${commit.hash} ${commit.subject}`;
   return commit.state === 'uncommitted' ? 'uncommitted change in the working tree' : 'commit unavailable';
+}
+export function affected(cause: RootCause): string {
+  if (!cause.scopeKnown) return 'affected routes unavailable';
+  return `${cause.routes.length} route${cause.routes.length === 1 ? '' : 's'} affected`;
 }
