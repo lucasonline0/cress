@@ -16,7 +16,7 @@ function strip({ file, content }: ProjectFile): string {
   const noise = new RegExp(`"""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`|/\\*[\\s\\S]*?\\*/|//[^\\n]*${hash}`, 'g');
   return content.replace(noise, keepLines);
 }
-function code(source: ProjectFile): string {
+export function code(source: ProjectFile): string {
   return strip(source)
     .replace(/^[ \t]*(?:import\s[^;()]*?\sfrom\b|from\s+[\w.]+\s+import\s*\([^)]*\)|(?:import|from|using|use|package)\b)[^\n]*/gm, keepLines);
 }
@@ -26,14 +26,14 @@ const decoratorOnly = /^(?:@[\w.]+(?:\([^{]*\))?|\[[^\]]*\]|#\[.*\])$/;
 const subject = /^(?:\w*[Mm]atchers?|anyRequest|anyExchange|pathMatchers|Map[A-Z]\w*|route|path)$/;
 
 /** The same text with comments blanked, and strings too unless kept. Offsets and lines do not move. */
-function blank({ file, content }: ProjectFile, keepStrings: boolean): string {
+export function blank({ file, content }: ProjectFile, keepStrings: boolean): string {
   const hash = hashComments.test(file) ? '|#(?!\\[)[^\\n]*' : '';
   const noise = new RegExp(`("""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`)|/\\*[\\s\\S]*?\\*/|//[^\\n]*${hash}`, 'g');
   const spaces = (text: string) => text.replace(/[^\n]/g, ' ');
   return content.replace(noise, (match, string: string | undefined) => string !== undefined && keepStrings ? match : spaces(match));
 }
 /** The index just after the parenthesis that closes the one at `open`. */
-function closing(mask: string, open: number): number {
+export function closing(mask: string, open: number): number {
   for (let i = open, depth = 0; i < mask.length; i++) {
     if (mask[i] === '(') depth++;
     else if (mask[i] === ')' && --depth === 0) return i + 1;
