@@ -1,3 +1,4 @@
+import { unrelatedToAccess } from './noise.js';
 import { closeSync, lstatSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -33,9 +34,9 @@ export function createLock(analysis: ProjectAnalysis): Lock {
     }))),
     routes: sorted(analysis.routes.map(route => ({
       application: route.application, framework: route.framework, method: route.method, path: route.path,
-      handler: flat(route.handler), file: route.source.file, guards: route.declarations.map(guardOf),
+      handler: flat(route.handler), file: route.source.file, guards: route.declarations.filter(d => !unrelatedToAccess(d)).map(guardOf),
     }))),
-    global: sorted(analysis.globalDeclarations.map(item => ({ application: item.application, framework: item.framework, ...guardOf(item.declaration) }))),
+    global: sorted(analysis.globalDeclarations.filter(item => !unrelatedToAccess(item.declaration)).map(item => ({ application: item.application, framework: item.framework, ...guardOf(item.declaration) }))),
   };
 }
 
