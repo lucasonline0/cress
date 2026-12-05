@@ -83,6 +83,25 @@ describe('cress lock and check commands', () => {
     expect([json.status, json.lock.changes[0].type]).toEqual(['REVIEW_REQUIRED', 'GUARD_REMOVED']);
   }, 60_000);
 
+  it('never says there is nothing to review when the base comparison lists changes, even with an updated lock', () => {
+    const root = project('app.get("/a", requireUser, list);');
+    const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t.test', ...args], { encoding: 'utf8' });
+    git('init', '-q'); git('add', '.'); git('commit', '-qm', 'base');
+    expect(run('check', root, '--base', 'HEAD').stdout).toContain('No differences that require review');
+    writeFileSync(path.join(root, 'src/app.js'), app('app.get("/a", list);'));
+    for (const locked of [false, true]) {
+      if (locked) expect(run('lock', root).status).toBe(0);
+      const text = run('check', root, '--base', 'HEAD');
+      // Exit codes keep their existing meaning: 3 is a lock or policy divergence.
+      expect(text.status).toBe(0);
+      expect(text.stdout).toContain('1 change(s) against the base need reading');
+      expect(text.stdout).not.toContain('No differences that require review');
+      const markdown = run('check', root, '--base', 'HEAD', '--format', 'markdown').stdout;
+      expect(markdown).toContain('DECLARATION_REMOVED');
+      expect(markdown).not.toContain('No differences that require review');
+    }
+  }, 60_000);
+
   it('never writes through a symbolic link', () => {
     const root = project('app.get("/a", list);');
     const outside = path.join(root, 'src/target'); writeFileSync(outside, 'keep');
