@@ -1,3 +1,5 @@
+import { existsSync, lstatSync } from 'node:fs';
+import path from 'node:path';
 import { affected, causeSentence, commitLabel, committedFile, committedLock, lockCommit, rootCauses, type RootCause } from './causes.js';
 import { compareLock, createLock, LOCK_FILE, parseLock, readLock, serializeLock, type Lock, type LockChange } from './lock.js';
 import { REDACTED } from './redact.js';
@@ -35,6 +37,13 @@ function redactedChanges(inputPath: string, locked: Lock): { changes: LockChange
   } catch { return unchecked; }
 }
 
+/** The base is read at the physical path, so a directory turned into a link would compare against nothing. */
+function refuseLinkedDirectory(inputPath: string): void {
+  for (let current = path.resolve(inputPath); !existsSync(path.join(current, '.git')) && current !== path.dirname(current); current = path.dirname(current)) {
+    if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Cannot compare through a symbolic link: ${current}. Pass the real directory.`);
+  }
+}
+
 export interface CheckResult {
   /** `PASS` means nothing requires review, not that access is established. Anything else exits 3. */
   status: 'PASS' | 'REVIEW_REQUIRED' | 'UNKNOWN';
@@ -49,6 +58,7 @@ export interface CheckResult {
 
 /** Compare the working tree with `cress.lock`, a Git revision, or both. Reads only. */
 export function checkProject(inputPath: string, base?: string): CheckResult {
+  if (base !== undefined) refuseLinkedDirectory(inputPath);
   const locked = readLock(inputPath);
   if (!locked && base === undefined) throw new Error(`No ${LOCK_FILE} in ${inputPath}. Run \`cress lock ${inputPath}\` first, or pass --base <git-ref>.`);
   let policies = loadPolicies(inputPath);
@@ -147,7 +157,7 @@ export function formatCheckMarkdown(result: CheckResult): string {
     if (rows.length > shown.length) lines.push(`- ${rows.length - shown.length} more not shown; run \`cress check\` locally.`);
   };
   section('Not fully read', result.support.map(n => `- ${n.level === 'none' ? 'Not read' : 'Partially read'}: ${code(n.application)} ${n.framework ? code(n.framework) : ''}: ${n.reasons.slice(0, 3).map(code).join(', ')}`));
-  section('Removed against the base', result.removals.map(r => `- ${code(r.id)} ${r.type} ${code(r.method)} ${code(r.path ?? '<unresolved>')} ${r.declaration ? code(r.declaration) : ''} in ${code(r.file)}: ${r.approval ? `approved, ${code(r.approval.reason)}` : '**not approved**'}`));
+  section('Removed against the base', [...result.removals].sort((a, b) => Number(!!a.approval) - Number(!!b.approval)).map(r => `- ${code(r.id)} ${r.type} ${code(r.method)} ${code(r.path ?? '<unresolved>')} ${r.declaration ? code(r.declaration) : ''} in ${code(r.file)}: ${r.approval ? `approved, ${code(r.approval.reason)}` : '**not approved**'}`));
   section('Root causes', result.causes.map(c => `- ${c.global ? 'Global declaration' : 'Declaration'} ${code(c.expression)} ${c.direction === 'removed' ? 'removed from' : 'added in'} ${code(c.file)}: ${affected(c)} (${c.commit.state === 'committed' ? `${code(c.commit.hash)} ${code(c.commit.subject)}` : commitLabel(c.commit)})`));
   section('Differences from cress.lock', result.lock.changes.map(c => `- ${c.type} ${code(c.application)} ${code(c.method)} ${code(c.path ?? '<unresolved>')}${c.guard ? ` ${code(c.guard.expression)}` : ''} in ${code(c.file)}`));
   section('Changes against the base', (result.diff?.changes ?? []).map(c => `- ${c.type} ${code(c.application)} ${code(c.method)} ${code(c.path ?? '<unresolved>')}${c.before?.expression && c.method !== 'GLOBAL' && c.type.startsWith('DECLARATION') ? ` ${code(c.before.expression)}` : ''}`));
