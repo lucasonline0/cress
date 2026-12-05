@@ -6,7 +6,7 @@ Plan and specs: `docs/superpowers/plans/2026-12-05-authorization-lockfile.md`. A
 Pre-existing uncommitted edits to `CONTRIBUTING.md` and `desktop/renderer/WhatsNew.tsx` belong to the owner; they are left out of these commits.
 
 ## State
-- [x] Sources read: design PDF (copied to `docs/design/`), design system artifact, design canvas, code, website
+- [x] Sources read: design PDF (kept locally, not published), design system artifact, design canvas, code, website
 - [x] Baseline: typecheck, lint, 93 tests, build, desktop smoke, installer test, AppImage build and launch all pass
 - [x] Audit (`docs/AUDIT.md`) and fixes
 - [x] cress.lock, root causes, sibling review, support notice, role tests, GitHub Action
@@ -21,18 +21,29 @@ Pre-existing uncommitted edits to `CONTRIBUTING.md` and `desktop/renderer/WhatsN
 - [ ] Security: C and G open (see AUDIT), lows open
 - [x] Full suite (223), typecheck commit by commit, smoke, installer test, AppImage, NestJS and Hono end to end
 
+## Third round (owner away, 2026-12-05)
+The owner authorized commit, push, pull request, merge, tag and a pre-release, replacing the earlier "no push, merge, release or deploy", with conditions: stop before merge or release on any open high finding, failing test or CI, secret in history, or anything that deletes data or changes visibility or protections.
+
+- [x] C, G and the lows marked to fix
+- [x] Gate review; its highs 2-7 fixed
+- [x] Design PDF removed from the branch history (local backup branches, never pushed, still hold it)
+- [ ] Pull request, CI, Action run on GitHub
+- [ ] Merge and pre-release: blocked by the open high in AUDIT (finding 1 of the third review)
+
 ## Waiting for the owner
-- What to do about findings C and G (see AUDIT), and which lows to fix.
-- Whether the design PDF is published. It is added by a single commit that can be dropped before the first push.
-- `origin/main` is at the branch base (2232bdf): no rebase is needed today. Local `main` is three commits behind.
-- Push, merge, release.
+- Whether "the gate reads source, it does not run it" (third review, finding 1) is an accepted, documented limit. If it is, the pull request can be merged and 0.10.0-beta.1 released.
 - Whether to remove the unused `project:example` bridge call.
 - Whether this release gets a "What's new" entry.
+- The website is untouched; the stable installer stays at 0.9.0.
 
 ## Real repositories used (shallow clones, never executed)
 nestjs-realworld-example-app c1c2cc4 · node-express-realworld-example-app 30b68e1 · hono-open-api-starter 0d5f3bf · honojs/examples 3b0b628 · full-stack-fastapi-template a79cf1c · golang-gin-realworld-example-app de2be2a · flask-realworld-example-app 4b95fb2 · spring-boot-realworld-example-app ee17e31 · laravel-realworld-example-app e45c37c · rails-realworld-example-app a2ae4ff
 
 ## Decisions
+- A protected route that changes method, path or file needs approval, even if it kept its guards: otherwise a decoy stands in for it.
+- Opt-outs and Spring filter-chain requirements are searched in source, whether or not a reader ties them to a route.
+- Requests that change data in role tests need `CRESS_ALLOW_WRITES=1`.
+- The Action was to be exercised in a private test repository, not by adding a workflow to this one.
 - The lock records source file and handler as origin, not line numbers, so unrelated edits do not churn it.
 - New screens stay inside the six existing pages (design system rule): lockfile and sibling review are tabs of Authorization Review, role tests are in Test Studio.
 - Non-NestJS routes keep status `REQUIRES_REVIEW`: naming alone does not justify `DECLARED`.
