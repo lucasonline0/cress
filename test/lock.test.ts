@@ -92,9 +92,10 @@ describe('cress lock and check commands', () => {
     for (const locked of [false, true]) {
       if (locked) expect(run('lock', root).status).toBe(0);
       const text = run('check', root, '--base', 'HEAD');
-      // Exit codes keep their existing meaning: 3 is a lock or policy divergence.
-      expect(text.status).toBe(0);
-      expect(text.stdout).toContain('1 change(s) against the base need reading');
+      // A declaration removed against the base requires approval, updated lock or not.
+      expect(text.status).toBe(3);
+      expect(text.stdout).toContain('Removed against the base');
+      expect(text.stdout).toContain('1 change(s) against HEAD');
       expect(text.stdout).not.toContain('No differences that require review');
       const markdown = run('check', root, '--base', 'HEAD', '--format', 'markdown').stdout;
       expect(markdown).toContain('DECLARATION_REMOVED');
