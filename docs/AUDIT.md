@@ -28,3 +28,25 @@ No item is left **broken** or **misleading**.
 | `role-tests` | `node:test` file per role, local only | Test runs it against a real local server; non-loopback hosts refused; missing roles exit 1 with the next step | ok (new) |
 | Exit codes | 0, 1, 2, 3 | Unknown command and bad options exited 1 instead of 2 | fixed |
 
+## Route reading on real repositories
+
+Found and fixed, each with a test seen failing first (`test/audit-fixes.test.ts`):
+
+| Item | Before | Framework |
+| --- | --- | --- |
+| F-01, F-02 | Invented routes for `only`/`except` resources; controller middleware applied to every action | Laravel |
+| F-03 | Method shown as `ANY` for statically imported constants | Spring |
+| F-04 | Routes duplicated for a group passed to a helper | Gin |
+| F-05 | Every path unresolved when the prefix is a project constant | FastAPI |
+| F-06 | 1 of 7 routes read (factory routers, `openapi()`, looped mounts) | Hono |
+| F-07 | Swagger documentation decorators counted as declarations | NestJS |
+| F-08 | `MiddlewareConsumer` middleware not observed | NestJS |
+
+Exercised on real repositories: NestJS, Express, Hono, FastAPI, Gin, Flask, Spring, Laravel, Rails.
+**Exercised only with fixtures:** Next.js, Fastify, Koa, Elysia, Chi, Echo, Fiber, Gorilla Mux, Django, ASP.NET Core, Axum, Actix Web.
+
+Known limits, shown as such by the product:
+- Outside NestJS every route stays `REQUIRES_REVIEW`, so Overview's "with declarations observed" is 0 for those projects.
+- Middleware unrelated to access (`cors`, body parsers) is listed as a declaration; Cress does not infer purpose.
+- Sibling comparison relies on names. A custom guard with an unusual name is not compared.
+
