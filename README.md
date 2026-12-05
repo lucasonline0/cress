@@ -160,6 +160,10 @@ With `--base`, `check` compares the head source with the base source and the bas
 
 Adding an opt-out exits `3` with `OPT_OUT_ADDED`. The built-in names are `Public`, `AllowAnonymous`, `permitAll`, `PermitAll`, `csrf_exempt`, `SkipAuth` and `IsPublic`, searched in source code outside comments, strings and imports. Add your own in `.cress.json` as `"optOuts": ["AllowGuests"]`; the base and head lists are joined, so a change can never shorten them.
 
+Moving a protected route to another file also needs approval.
+
+**The gate reads source; it does not run it.** A protection that stays written but stops applying passes: a registration put behind `if (…)`, after a `return` or inside a function nobody calls, a guard name that now imports something else, or a guard whose body was changed. Review those changes yourself.
+
 **Not detected:** a new route registered in a way Cress does not read. It never appears, so nothing compares it. An opt-out under a name that is not listed is not detected either, nor one in an ignored directory.
 
 To record that a removal is intended, commit the entry written by:
