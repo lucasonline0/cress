@@ -67,8 +67,17 @@ export function analyzeGoSources(framework: GoFramework, files: ProjectFile[]): 
         for (const ancestor of at.ancestors()) { const id = parameterRouters.get(`${scope(file, ancestor)}#${name}`); if (id) return id; }
         return variables.get(name);
       };
+      const evaluated = new Map<string, string | undefined>();
       /** Apply one chain; returns the router the expression evaluates to. */
       function evaluate(expression: Node, declare?: string): string | undefined {
+        // A group passed to a helper is visited twice; register it only once.
+        const at = `${expression.range().start.index}:${expression.range().end.index}`;
+        if (evaluated.has(at)) { const known = evaluated.get(at); if (declare && known) variables.set(declare, known); return known; }
+        const result = register(expression, declare);
+        evaluated.set(at, result);
+        return result;
+      }
+      function register(expression: Node, declare?: string): string | undefined {
         const { base, calls } = chainOf(expression);
         let current: string | undefined;
         let rest = calls;
