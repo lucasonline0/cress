@@ -4,8 +4,11 @@ set -euo pipefail
 
 report=$(mktemp)
 # Inputs are words, not options, and a typo must not silently turn a failing gate off.
+# macOS runners ship bash 3.2: no `${1,,}` here, and no GNU-only tools below.
 flag() {
-  case "${1,,}" in true|false) printf '%s' "${1,,}";; *) echo "::error::$2 must be true or false." >&2; return 2;; esac
+  local value
+  value=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  case "$value" in true|false) printf '%s' "$value";; *) echo "::error::$2 must be true or false." >&2; return 2;; esac
 }
 fail_on_review=$(flag "${CRESS_FAIL:-true}" fail-on-review) || exit 2
 comment=$(flag "${CRESS_COMMENT:-true}" comment) || exit 2
@@ -15,7 +18,7 @@ project=$CRESS_PATH
 marker='<!-- cress-authorization-diff -->'
 case "$CRESS_PATH" in
   .|./) ;;
-  *) marker="<!-- cress-authorization-diff path=$(printf '%s' "${CRESS_PATH%/}" | sha256sum | cut -c1-12) -->";;
+  *) marker="<!-- cress-authorization-diff path=$(printf '%s' "${CRESS_PATH%/}" | git hash-object --stdin | cut -c1-12) -->";;
 esac
 commit=""
 [[ "${CRESS_HEAD:-}" =~ ^[0-9a-f]{40,64}$ ]] && commit=$CRESS_HEAD
