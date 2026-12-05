@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { frameworks } from '../../src/multiframework/catalog';
 import type { ProjectAnalysis } from '../../src/multiframework/project';
+import { SupportNotices } from './Lockfile';
 import { applicationLabel, frameworkLabel, Badge, Empty, Limits, Source, type View } from './UI';
 
 export function Overview({ name, analysis, navigate, exportScan }: {
@@ -36,6 +37,7 @@ export function Overview({ name, analysis, navigate, exportScan }: {
 
   return <>
     {name && <p className="greeting">Hello, {name}.</p>}
+    <SupportNotices notices={analysis.support}/>
     {analysis.routes.length > 0 && <section className="panel route-states">
       <h2>Route states</h2>
       <svg viewBox={`0 0 ${analysis.routes.length} 1`} preserveAspectRatio="none" aria-hidden="true">
