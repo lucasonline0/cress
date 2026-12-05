@@ -13,8 +13,15 @@ Pre-existing uncommitted edits to `CONTRIBUTING.md` and `desktop/renderer/WhatsN
 - [x] Desktop views, screenshots, README
 - [x] Website audited only; the owner does not want its design changed (installer version updates only)
 - [x] Final verification
+- [x] Second round: middleware noise, check wording, existing outputs, code font, 760x540; NestJS and Hono repeated
+- [x] Independent security review
+- [ ] Security findings (see AUDIT)
+- [ ] Removal gate for `check --base` (proposal awaiting approval)
 
 ## Waiting for the owner
+- Approval of `docs/PROPOSAL-removal-approval.md`, and fixing the security findings.
+- Whether the design PDF is published. It is added by a single commit that can be dropped before the first push.
+- `origin/main` is at the branch base (2232bdf): no rebase is needed today. Local `main` is three commits behind.
 - Push, merge, release.
 - Whether to remove the unused `project:example` bridge call.
 - Whether this release gets a "What's new" entry.
@@ -28,3 +35,5 @@ nestjs-realworld-example-app c1c2cc4 · node-express-realworld-example-app 30b68
 - Non-NestJS routes keep status `REQUIRES_REVIEW`: naming alone does not justify `DECLARED`.
 - The design canvas pages predate the current graphite theme; the newer tokens win and it has no lockfile screens, so existing app components were reused.
 - `check --base` keeps its exit codes (3 only for lock or policy divergence); the wording now lists base changes.
+- Unrelated middleware is matched by an explicit name list in `noise.ts`; a project function with one of those names would be left out of comparisons.
+- The mono stack keeps the design token first and adds Linux fallbacks, because neither token font exists there.
