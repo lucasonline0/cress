@@ -97,3 +97,8 @@ Known limits, shown as such by the product:
 | README told users to download builds from Actions artifacts although releases are published | fixed |
 | README did not describe `lock`, `check`, role tests, the Action or the support notice | fixed |
 
+## Blocked or not verified
+
+- Windows and macOS: no machine available.
+- Code signing: no certificates.
+- The GitHub Action on GitHub: needs a push, not authorized. `scripts/action.sh` is tested with a stand-in `gh`.
