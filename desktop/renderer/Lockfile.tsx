@@ -128,7 +128,7 @@ export function RoleTestsPanel() {
   }
   return <section className="panel role-tests">
     <h2>Role tests</h2>
-    <p>One file from cress.lock and the Access Matrix roles, run with <code>node --test</code> against a server on this machine. It refuses other hosts.</p>
+    <p>One file from cress.lock and the Access Matrix roles, run with <code>node --test</code> against a server on this machine. It refuses other hosts, and sends requests that can change data only with <code>CRESS_ALLOW_WRITES=1</code>.</p>
     <div className="toolbar">
       <button onClick={() => void run()} disabled={working}>{working ? 'Generating…' : 'Generate role tests'}</button>
       {result && result.cases > 0 && <button onClick={() => void save()}>Export role tests</button>}
