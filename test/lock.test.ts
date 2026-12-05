@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { causeSentence, rootCauses } from '../src/multiframework/causes.js';
 import { compareLock, createLock, parseLock, serializeLock } from '../src/multiframework/lock.js';
 import { analyzeProjectSources } from '../src/multiframework/project.js';
 
@@ -89,6 +90,13 @@ describe('cress lock and check commands', () => {
     expect(run('lock', root).status).toBe(1);
     expect(readFileSync(outside, 'utf8')).toBe('keep');
   }, 60_000);
+
+  it('claims no route count for a registration limited to listed routes', () => {
+    const module = (body: string) => createLock(scan({ 'package.json': '{"dependencies":{"@nestjs/core":"1"}}', 'a.controller.ts': "@Controller('a') class A { @Get() x() {} }", 'a.module.ts': body }));
+    const before = module('class M { configure(consumer) { consumer.apply(Auth).forRoutes("a"); } }');
+    const [cause] = rootCauses(tmpdir(), null, compareLock(before, module('')), module(''));
+    expect([cause?.scopeKnown, cause?.routes, causeSentence(cause!)]).toEqual([false, [], expect.stringContaining('affected routes unavailable')]);
+  });
 
   it('names the file, route count and commit of a root cause, and escapes the Markdown comment', () => {
     const root = project('app.use("/a", requireAdmin);\napp.get("/a/1", one);\napp.get("/a/2", two);');
