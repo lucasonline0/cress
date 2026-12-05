@@ -2,6 +2,8 @@ import { baselineFiles, resolveProjectDirectory, relevantUntrackedProjectFiles }
 import { readProjectFiles } from './detection.js';
 import { analyzeProjectSources, type ProjectAnalysis, type ProjectDeclaration, type ProjectRoute } from './project.js';
 
+import { unrelatedToAccess } from './noise.js';
+
 export interface ProjectChange {
   type: 'ROUTE_ADDED' | 'ROUTE_REMOVED' | 'DECLARATION_ADDED' | 'DECLARATION_REMOVED' | 'DECLARATION_MODIFIED' | 'UNRESOLVED_CHANGE';
   framework: string; application: string; method: string; path: string | null;
@@ -21,7 +23,14 @@ function groups(routes: ProjectRoute[]): Map<string, ProjectRoute[]> {
   for (const route of routes) { const key = identity(route); grouped.set(key, [...(grouped.get(key) ?? []), route]); }
   return grouped;
 }
-export function compareProjectAnalyses(before: ProjectAnalysis, after: ProjectAnalysis, base: string): ProjectDiff {
+/** Comparisons are about access, so well-known unrelated middleware is left out of both sides. */
+function relevant(analysis: ProjectAnalysis): ProjectAnalysis {
+  return { ...analysis, routes: analysis.routes.map(r => ({ ...r, declarations: r.declarations.filter(d => !unrelatedToAccess(d)) })),
+    globalDeclarations: analysis.globalDeclarations.filter(g => !unrelatedToAccess(g.declaration)) };
+}
+
+export function compareProjectAnalyses(unfilteredBefore: ProjectAnalysis, unfilteredAfter: ProjectAnalysis, base: string): ProjectDiff {
+  const before = relevant(unfilteredBefore); const after = relevant(unfilteredAfter);
   const old = groups(before.routes); const current = groups(after.routes); const changes: ProjectChange[] = [];
   for (const key of [...new Set([...old.keys(), ...current.keys()])].sort()) {
     const a = old.get(key) ?? []; const b = current.get(key) ?? []; const route = b[0] ?? a[0]; if (!route) continue;
