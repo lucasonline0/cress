@@ -1,0 +1,39 @@
+name: Cress authorization diff
+description: Compare observed authorization declarations with cress.lock or the pull request base and comment on the pull request.
+inputs:
+  path:
+    description: Project directory to check.
+    default: .
+  base:
+    description: Git revision to compare with. Defaults to the pull request base.
+    default: ''
+  fail-on-review:
+    description: Fail the job when review is required.
+    default: 'true'
+  comment:
+    description: Create or update one pull request comment. Needs pull-requests write permission.
+    default: 'true'
+  github-token:
+    description: Token used for the comment.
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Build Cress
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --ignore-scripts && npm run build
+    - name: Check authorization declarations
+      shell: bash
+      env:
+        CRESS_CLI: ${{ github.action_path }}/dist/cli.js
+        CRESS_PATH: ${{ inputs.path }}
+        CRESS_BASE: ${{ inputs.base || (github.event.pull_request.base.sha) }}
+        CRESS_FAIL: ${{ inputs.fail-on-review }}
+        CRESS_COMMENT: ${{ inputs.comment }}
+        CRESS_PR: ${{ github.event.pull_request.number }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: bash "${{ github.action_path }}/scripts/action.sh"
