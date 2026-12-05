@@ -6,11 +6,53 @@ Cress is a local-first desktop tool for exploring route authorization declaratio
 
 ## Desktop application
 
-Download the appropriate unsigned package from the artifacts of a successful [GitHub Actions run](https://github.com/lucasonline0/cress/actions). Linux builds produce an AppImage; Windows and macOS builds are attempted in CI. Platform availability depends on the corresponding job succeeding. On Linux, the official one-command installer adds an application-menu entry and handles later AppImage updates. Standalone AppImages can also be launched manually after making them executable. AppImage requires a compatible Linux desktop and FUSE; it can also be extracted with `--appimage-extract`. Unsigned Windows and macOS builds may trigger SmartScreen or Gatekeeper warnings.
+Download the unsigned package for your system from the [latest release](https://github.com/lucasonline0/cress/releases/latest): an AppImage for Linux, an `.exe` for Windows and a `.zip` for Apple silicon Macs. Interface tests run only on Linux. On Linux, the official one-command installer adds an application-menu entry and handles later AppImage updates. Standalone AppImages can also be launched manually after making them executable. AppImage requires a compatible Linux desktop and FUSE; it can also be extracted with `--appimage-extract`. Unsigned Windows and macOS builds may trigger SmartScreen or Gatekeeper warnings.
 
-Choose **Open a project** and select a project directory. The access explorer searches routes and shows declarations with source locations. In **Git changes**, enter a local branch, tag, or commit and compare it with the working tree. Git must be installed for comparisons; scanning does not require Git. Export scan JSON from the overview, or diff JSON and offline HTML from the changes view. Choose an export destination outside the analyzed project.
+Choose **Open a project** and select a project directory. The access explorer searches routes and shows declarations with source locations. In **Authorization Review**, under **Git changes**, enter a local branch, tag, or commit and compare it with the working tree. Git must be installed for comparisons; scanning does not require Git. Export scan JSON from the overview, or diff JSON and offline HTML from that view. Choose an export destination outside the analyzed project.
 
 Analysis stays on your computer and does not execute the project. Dynamic expressions, custom decorators, global guards, middleware, and runtime policy behavior can make effective authorization unknown. No missing guard or removed declaration proves that a route is public or vulnerable. Git comparison does not fetch remotes. Source symlinks are skipped.
+
+## Authorization lockfile
+
+`cress.lock` records, for every route, the method, path, handler, source file and declarations observed. Commit it, then review what changes against it.
+
+```sh
+node dist/cli.js lock path/to/project     # writes path/to/project/cress.lock
+node dist/cli.js check path/to/project    # exit 3 when the project differs from the lock
+```
+
+The file is deterministic: no timestamps, line numbers or absolute paths. `check` reports guard removals and additions, reordered declarations, handler changes, added, removed and moved routes, and groups them into root causes with the file and, when Git can tell, the commit. It also lists a route that lacks a declaration its siblings share, always as review required and without changing the exit code; that comparison relies on names. `lock` is the only analysis command that writes into the project.
+
+In the desktop app the same results are under **Authorization Review**, in the **Lockfile** and **Sibling routes** tabs.
+
+When part of a project cannot be read, the CLI and the app say "Partially read" or "Not read" with the reasons before any result. A route missing from a partial read is not evidence that it was removed.
+
+### Role tests
+
+With roles saved in the Access Matrix and a `cress.lock`, `cress role-tests path/to/project --output roles.test.mjs` writes a `node:test` file. Run it against a server on your machine:
+
+```sh
+CRESS_TEST_BASE_URL=http://localhost:3000 CRESS_ROLE_ADMIN='Bearer …' node --test roles.test.mjs
+```
+
+It refuses any host other than this machine, skips cases that lack a credential or path parameter, and sends real requests: use disposable data. "allow" expects a 2xx status and "deny" expects 401 or 403; neither checks the response body.
+
+### GitHub Action
+
+The repository ships a composite action that comments the authorization diff on a pull request. It has been tested with a stand-in for the GitHub API, not yet on GitHub, and is available once released.
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+  - uses: lucasonline0/cress@main
+```
+
+Inputs: `path`, `base`, `fail-on-review`, `comment`, `github-token`. Pin a commit or release tag instead of `main`.
 
 ## Analysis coverage and limitations
 
