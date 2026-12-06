@@ -5,6 +5,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkProject, formatCheck, formatCheckMarkdown } from '../src/multiframework/check.js';
 import { findProtections } from '../src/multiframework/protections.js';
+import { createLock } from '../src/multiframework/lock.js';
+import { analyzeProject } from '../src/multiframework/project.js';
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -192,5 +194,19 @@ describe('second review', () => {
   it('does not print a Ruby percent literal', () => {
     const [removal] = removedBy(mani.rb, 'a.rb', 'before_action :require_token, token: %q|hunter2secret|\n', '\n');
     expect(removal!.declaration).not.toContain('hunter2');
+  });
+});
+
+describe('a notice that comes only from unlinked protections', () => {
+  const app = (route: string) => `const express = require("express");\nconst app = express();\n${route}\nregister(table, [requireRole("x"),\n  h]);\n`;
+  it('does not turn a deleted route into an unread one', () => {
+    const result = repo({ 'package.json': json('express'), 'a.js': app('app.get("/a", requireAuth, h);') }).check({ 'a.js': app('') });
+    expect(result.support).toHaveLength(1);
+    expect(result.removals.map(r => `${r.type} ${r.method} ${r.path}`)).toEqual(['ROUTE_REMOVED GET /a']);
+    expect(result.removals[0]!.declaration).toContain('requireAuth');
+  });
+  it('leaves cress.lock coverage as it was', () => {
+    const p = repo({ 'package.json': json('express'), 'a.js': app('app.get("/a", h);') });
+    expect(createLock(analyzeProject(p.root)).applications.map(a => a.coverage)).toEqual(['read']);
   });
 });

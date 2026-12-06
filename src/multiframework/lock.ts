@@ -34,7 +34,7 @@ export function createLock(analysis: ProjectAnalysis, text: (declaration: Projec
     lockVersion: LOCK_VERSION,
     applications: sorted(analysis.applications.map(app => ({
       application: app.root, framework: app.framework,
-      coverage: analysis.support.find(n => n.application === app.root && n.framework === app.framework)?.level ?? 'read' as const,
+      coverage: analysis.support.find(n => n.application === app.root && n.framework === app.framework && !n.routesRead)?.level ?? 'read' as const,
     }))),
     routes: sorted(analysis.routes.map(route => ({
       application: route.application, framework: route.framework, method: route.method, path: route.path,

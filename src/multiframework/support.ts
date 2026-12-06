@@ -1,7 +1,9 @@
 import type { ProjectAnalysis } from './project.js';
 
 /** What Cress could not read, per application. Absence from this list is not a completeness claim. */
-export interface SupportNotice { application: string; framework: string | null; level: 'partial' | 'none'; reasons: string[] }
+export interface SupportNotice { application: string; framework: string | null; level: 'partial' | 'none'; reasons: string[];
+  /** Set when the routes were read and only something outside them was not: `cress.lock` still says read. */
+  routesRead?: true }
 
 const coverageGap = /requires? review|mount point was not observed|prefix|no routes were recognized|Could not (?:analyze|read)|malformed|parse errors|too large|Skipped symbolic link|not applied to individual routes/i;
 const generic = /^(?:[\w ./+-]+ routes are read from source conventions|Next\.js middleware matchers|Chi mounts, indirect)/;
@@ -32,6 +34,7 @@ export function supportNotices(analysis: Pick<ProjectAnalysis, 'applications' | 
       // A skipped link may stand for any application's source.
       ...gaps.filter(warning => ownerOf(warning) === root || warning.startsWith('Skipped symbolic link')),
     ];
-    return reasons.length ? [{ application: root, framework, level: routes.length ? 'partial' as const : 'none' as const, reasons }] : [];
+    const outsideRoutes = routes.length > 0 && reasons.length === Number(protections.length > 0) + Number(controllers.length > 0);
+    return reasons.length ? [{ application: root, framework, level: routes.length ? 'partial' as const : 'none' as const, reasons, ...(outsideRoutes && { routesRead: true as const }) }] : [];
   })];
 }
