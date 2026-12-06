@@ -25,7 +25,9 @@ The file is deterministic: no timestamps, line numbers or absolute paths. `check
 
 In the desktop app the same results are under **Authorization Review**, in the **Lockfile** and **Sibling routes** tabs.
 
-When part of a project cannot be read, the CLI and the app say "Partially read" or "Not read" with the reasons before any result. A route missing from a partial read is not evidence that it was removed.
+When part of a project cannot be read, the CLI and the app say "Partially read" or "Not read" with the reasons before any result. A route missing from a partial read is not evidence that it was removed. A `PASS` on such a project prints as `PASS (partially read)`.
+
+An application is also partially read when a protection known by name (an annotation, decorator, middleware or call such as `@PreAuthorize`, `UseGuards`, `login_required`, `before_action :authenticate_user!` or `requireAuth`) sits on code Cress does not tie to a route, or a controller file has no route that was read.
 
 ### Role tests
 
@@ -39,7 +41,7 @@ It refuses any host other than this machine, skips cases that lack a credential 
 
 ### GitHub Action
 
-The repository ships a composite action that comments the authorization diff on a pull request. It has been run on GitHub in a private test repository. It is released in 0.10.0-beta.1, a pre-release.
+The repository ships a composite action that comments the authorization diff on a pull request. It has been run on GitHub in a private test repository. It is released in 0.10.0-beta.1, a pre-release. **That version can answer `PASS` after protection was deleted** from code it does not tie to a route; the fix is in the source and not released yet.
 
 The comment names the commit it checked. A failed analysis, or a report that cannot be published, replaces the earlier comment and fails the job; long sections are cut with a count of what is left out. On fork pull requests the token is read-only, so there is only a warning.
 
@@ -161,6 +163,8 @@ With `--base`, `check` compares the head source with the base source and the bas
 Adding an opt-out exits `3` with `OPT_OUT_ADDED`. The built-in names are `Public`, `AllowAnonymous`, `permitAll`, `PermitAll`, `csrf_exempt`, `SkipAuth` and `IsPublic`, searched in source code outside comments, strings and imports. Add your own in `.cress.json` as `"optOuts": ["AllowGuests"]`; the base and head lists are joined, so a change can never shorten them.
 
 Moving a protected route to another file also needs approval.
+
+A known protection that no read route carries exits `3` with `DECLARATION_REMOVED` and method `SOURCE` when it leaves its file, changes, or moves to another declaration. The list of names is closed: a protection under another name, on code Cress does not read, is not seen. Inside such code, narrowing where it applies, negating the condition around it or editing a function body passed to it is not detected.
 
 **Cress reads source and does not run it.** A protection that stays written but stops applying passes: a registration put behind `if (…)`, after a `return` or inside a function nobody calls. A changed import of a guard (the same name now pointing to something else) and a changed guard body are not detected either. Review those changes yourself. Every `check` result and pull request comment says so, including a passing one.
 
