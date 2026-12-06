@@ -200,7 +200,8 @@ describe('second review', () => {
 describe('a notice that comes only from unlinked protections', () => {
   const app = (route: string) => `const express = require("express");\nconst app = express();\n${route}\nregister(table, [requireRole("x"),\n  h]);\n`;
   it('does not turn a deleted route into an unread one', () => {
-    const result = repo({ 'package.json': json('express'), 'a.js': app('app.get("/a", requireAuth, h);') }).check({ 'a.js': app('') });
+    const other = 'app.get("/health", h);';
+    const result = repo({ 'package.json': json('express'), 'a.js': app(`${other}\napp.get("/a", requireAuth, h);`) }).check({ 'a.js': app(other) });
     expect(result.support).toHaveLength(1);
     expect(result.removals.map(r => `${r.type} ${r.method} ${r.path}`)).toEqual(['ROUTE_REMOVED GET /a']);
     expect(result.removals[0]!.declaration).toContain('requireAuth');
