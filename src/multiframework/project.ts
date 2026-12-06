@@ -6,6 +6,7 @@ import type { AnalysisStatus, AuthorizationDeclaration, RouteFinding, SourceLoca
 import { frameworks } from './catalog.js';
 import { readProjectFiles, type Application, type Framework, type ProjectFile } from './detection.js';
 import { scanFrameworkSources } from './scan.js';
+import { unlinkedReasons } from './protections.js';
 import { supportNotices, type SupportNotice } from './support.js';
 
 export interface ProjectDeclaration {
@@ -79,7 +80,8 @@ export function analyzeProjectSources(root: string, files: ProjectFile[], inputW
     ...(route.nestjs && { nestjs: { ...route.nestjs, authorizationDeclarations: route.nestjs.authorizationDeclarations.map(seal),
       guards: route.nestjs.guards.map(redact), roles: route.nestjs.roles.map(redactRole), facts: route.nestjs.facts.map(redact) } }) }));
   const sealedGlobals = globalDeclarations.map(item => ({ ...item, declaration: seal(item.declaration) }));
-  const analysis: ProjectAnalysis = { schemaVersion: 2, root: absolute, applications, routes: sealedRoutes, globalDeclarations: sealedGlobals, scannedFiles: files.length, warnings: [...new Set(warnings)].sort(), support: supportNotices({ applications, routes, warnings: [...new Set(warnings)].sort() }) };
+  const analysis: ProjectAnalysis = { schemaVersion: 2, root: absolute, applications, routes: sealedRoutes, globalDeclarations: sealedGlobals, scannedFiles: files.length, warnings: [...new Set(warnings)].sort(), support: [] };
+  analysis.support = supportNotices(analysis, unlinkedReasons(files, analysis));
   sources.set(analysis, files);
   return analysis;
 }

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { compareLock, createLock, type Lock, type LockGuard, type LockRoute } from './lock.js';
 import { addedOptOuts, DEFAULT_OPT_OUTS, removedRequirements, type OptOut } from './opt-outs.js';
 import { sourcesOf, type ProjectAnalysis } from './project.js';
+import { findProtections, removedProtections } from './protections.js';
 import { redact, written } from './redact.js';
 
 export const APPROVALS_FILE = 'cress.approvals.json';
@@ -121,6 +122,15 @@ function optOutRemovals(before: ProjectAnalysis, after: ProjectAnalysis, names: 
   return [...addedOptOuts(sourcesOf(before), sourcesOf(after), names).map(source('OPT_OUT_ADDED')), ...removedRequirements(sourcesOf(before), sourcesOf(after)).map(source('DECLARATION_REMOVED'))];
 }
 
+/** Known protections that no read route carried and that are gone from their file. */
+function sourceRemovals(before: ProjectAnalysis, after: ProjectAnalysis): Found[] {
+  const base = findProtections(sourcesOf(before), before); const head = findProtections(sourcesOf(after), after);
+  return removedProtections(base, head).map(p => ({
+    removal: { type: 'DECLARATION_REMOVED', application: '.', framework: '', method: 'SOURCE', path: p.file, declaration: redact(p.text), file: p.file },
+    key: JSON.stringify(['PROTECTION_REMOVED', p.file, p.name, redact(p.text), p.anchor]),
+  }));
+}
+
 /**
  * Removals against the base: its source compared as written, plus its cress.lock when it has one.
  * The lock of the change under review is never the reference.
@@ -129,6 +139,7 @@ export function findRemovals(before: ProjectAnalysis, after: ProjectAnalysis, ba
   const groups = [removalsBetween(createLock(before, written), createLock(after, written))];
   if (baseLock) groups.push(removalsBetween(baseLock, createLock(after)));
   groups.push(optOutRemovals(before, after, optOuts));
+  groups.push(sourceRemovals(before, after));
   const merged = new Map<string, Found[]>();
   for (const group of groups) {
     const byKey = new Map<string, Found[]>();

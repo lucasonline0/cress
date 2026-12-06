@@ -26,7 +26,7 @@ const decoratorOnly = /^(?:@[\w.]+(?:\([^{]*\))?|\[[^\]]*\]|#\[.*\])$/;
 const subject = /^(?:\w*[Mm]atchers?|anyRequest|anyExchange|pathMatchers|Map[A-Z]\w*|route|path)$/;
 
 /** The same text with comments blanked, and strings too unless kept. Offsets and lines do not move. */
-function blank({ file, content }: ProjectFile, keepStrings: boolean): string {
+export function blank({ file, content }: ProjectFile, keepStrings: boolean): string {
   const hash = hashComments.test(file) ? '|#(?!\\[)[^\\n]*' : '';
   const noise = new RegExp(`("""[\\s\\S]*?"""|'''[\\s\\S]*?'''|"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`)|/\\*[\\s\\S]*?\\*/|//[^\\n]*${hash}`, 'g');
   const spaces = (text: string) => text.replace(/[^\n]/g, ' ');

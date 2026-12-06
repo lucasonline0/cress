@@ -194,3 +194,14 @@ On 2026-12-05 the owner accepted "the gate reads source and does not run it" as 
 - A new route registered in a way Cress does not read is not detected.
 - Stale comment if the build step fails or the job is cancelled; documented with `concurrency` in the README.
 - The removal gate has no desktop screen. Policies on redacted literals may show `UNKNOWN` in the desktop app. Route paths are not redacted. Some harmless strings are redacted.
+
+## Silent PASS in 0.10.0-beta.1 (fixed, not released)
+
+Found by [VALIDATION.md](VALIDATION.md): protections on code no route reader reached could be deleted with a clean `PASS`. Fixed in `src/multiframework/protections.ts`, with three adversarial reviews by agents without the author's context. Their high findings are covered by `test/unlinked-protection.test.ts`. The fixes for the third review were not reviewed again.
+
+Left open (medium or low):
+- Inside unread code: narrowing a `use` to one path, moving it between routers, negating the condition around a guard, or editing a function body passed to a guard.
+- A Kotlin DSL call such as `requireRole("x") {` at the start of a line is taken for a method definition.
+- Moving or renaming a file that holds an unlinked protection asks for approval.
+- Protections under names outside the closed list.
+- Large inputs made of thousands of unclosed `import (` or `export {` are slow. The opt-out search has an older quadratic pattern on unclosed `/*`.

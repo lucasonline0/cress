@@ -120,16 +120,18 @@ const headline: Record<CheckResult['status'], string> = { PASS: 'No differences 
 /** A passing exit code must not read as "nothing to look at" when something below asks for review. */
 function summary(result: CheckResult): string {
   if (result.status !== 'PASS') return headline[result.status];
+  const partly = result.support.length ? 'In what was read, ' : '';
   const pending = [
     result.removals.length && `${result.removals.length} approved removal(s) need reading`,
     result.diff?.changes.length && `${result.diff.changes.length} change(s) against the base need reading`,
     result.anomalies.length && `${result.anomalies.length} sibling difference(s) need reading`,
   ].filter(Boolean);
-  return pending.length ? `No lock or policy divergence, but ${pending.join(' and ')}.` : headline.PASS;
+  if (pending.length) return `${partly}${partly ? 'no' : 'No'} lock or policy divergence, but ${pending.join(' and ')}.`;
+  return partly ? 'In what was read, no differences that require review were observed. Parts of this project were not read.' : headline.PASS;
 }
 
 export function formatCheck(result: CheckResult): string {
-  const lines = ['cress — authorization check', '', `${result.status}: ${summary(result)}`];
+  const lines = ['cress — authorization check', '', `${result.status}${result.status === 'PASS' && result.support.length ? ' (partially read)' : ''}: ${summary(result)}`];
   for (const notice of result.support) lines.push('', `${notice.level === 'none' ? 'Not read' : 'Partially read'}: ${notice.framework ?? 'project'} ${notice.application}`, ...notice.reasons.map(r => `  ${r}`));
   if (result.lock.present) lines.push('', result.lock.changes.length ? `${result.lock.changes.length} difference(s) from ${LOCK_FILE}` : `No differences from ${LOCK_FILE}.`, ...[...new Set(result.lock.changes.map(c => `  ${changeLine(c)}`))]);
   if (result.removals.length) lines.push('', 'Removed against the base', ...result.removals.map(r => `  ${r.id} ${r.type} ${route(r.method, r.path)} ${r.declaration} [${r.file}] ${r.approval ? `approved: ${r.approval.reason.replace(/\s+/g, ' ')}` : 'not approved'}`));
@@ -149,7 +151,7 @@ export const COMMENT_MARKER = '<!-- cress-authorization-diff -->';
 const SECTION_BUDGET = 8_000;
 
 export function formatCheckMarkdown(result: CheckResult): string {
-  const lines = [COMMENT_MARKER, '### Cress authorization diff', '', `**${summary(result)}**`];
+  const lines = [COMMENT_MARKER, '### Cress authorization diff', '', `**${result.status === 'PASS' && result.support.length ? 'Partially read. ' : ''}${summary(result)}**`];
   const section = (title: string, rows: string[]) => {
     if (!rows.length) return;
     // GitHub refuses comments over 65536 characters: every section gets its own share, so none hides another.
