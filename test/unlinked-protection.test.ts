@@ -211,3 +211,17 @@ describe('a notice that comes only from unlinked protections', () => {
     expect(createLock(analyzeProject(p.root)).applications.map(a => a.coverage)).toEqual(['read']);
   });
 });
+
+describe('third review: openings that must not hide code', () => {
+  it.each<[string, Record<string, string>, string, string]>([
+    ['Go raw string ending in a backslash', mani.go, 'a.go', 'package a\nvar s = strings.ReplaceAll(p, `\\`, "/")\nfunc f(g G) {\n  g.Use(AuthMiddleware())\n}\nvar t = `json:"n"`\n'],
+    ['/* in JSX text', mani.js, 'a.tsx', 'const a = <p>under /admin/* only</p>;\nuse(requireAuth);\nconst b = <p>{/* end */}</p>;\n'],
+    ['regex after return', mani.js, 'a.js', 'function t(p) { return /\\/*$/.test(p); }\nuse(requireAuth);\n/* end */\n'],
+    ['regex after an arrow', mani.js, 'a.js', 'const t = (p) => /\\/*$/.test(p);\nuse(requireAuth);\n/* end */\n'],
+    ['nested template', mani.js, 'a.js', 'const s = `${d ? `${d}/*` : "*"}`;\nuse(requireAuth);\n/* end */\n'],
+    ['Ruby word list with /*', mani.rb, 'a.rb', 'x = %w[/admin/*]\nbefore_action :require_login\ny = %w[*/]\n'],
+  ])('fails: %s', (_, manifest, name, before) => {
+    const after = before.split('\n').filter(l => !/AuthMiddleware|requireAuth|require_login/.test(l)).join('\n');
+    expect(removedBy(manifest, name, before, after).map(r => r.type)).toContain('DECLARATION_REMOVED');
+  });
+});
